@@ -1,0 +1,6 @@
+{
+  "name": "Garom Garom Chicken Soup",
+  "description": "Real-time location-based ordering app for Garom Garom Chicken Soup in Pakistan, with Bengali, English, and Urdu support, live vendor map, and manual Easypaisa/JazzCash payments.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

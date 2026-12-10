@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "ShopConfig": {
+      "title": "ShopConfig",
+      "description": "Live vendor stall location, open/closed status, and manual Easypaisa/JazzCash payment numbers.",
+      "type": "object",
+      "properties": {
+        "isOpen": { "type": "boolean" },
+        "showLiveOrderBoard": { "type": "boolean" },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "stallName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "landmark": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "landmarkBn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "landmarkUr": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "easypaisaNumber": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "easypaisaTitle": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "jazzcashNumber": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "jazzcashTitle": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "isOpen",
+        "stallName",
+        "city",
+        "landmark",
+        "landmarkBn",
+        "landmarkUr",
+        "lat",
+        "lng",
+        "easypaisaNumber",
+        "easypaisaTitle",
+        "jazzcashNumber",
+        "jazzcashTitle",
+        "updatedAt"
+      ]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "A chicken soup dish available on the street cart menu, sorted ascending by price.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "nameBn": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "nameUr": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "descriptionEn": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "descriptionBn": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "descriptionUr": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "pricePkr": { "type": "number" },
+        "imageKey": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "servingSize": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "available": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "nameEn",
+        "nameBn",
+        "nameUr",
+        "descriptionEn",
+        "descriptionBn",
+        "descriptionUr",
+        "pricePkr",
+        "imageKey",
+        "servingSize",
+        "available",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer soup order with customization, manual payment reference, and contact details (admin-only read).",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "pattern": "^GG-[A-Z0-9]{4,8}$", "maxLength": 16 },
+        "receiptPin": { "type": "string", "minLength": 4, "maxLength": 8, "pattern": "^[0-9]{4,8}$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "customerPhone": { "type": "string", "minLength": 7, "maxLength": 20 },
+        "deliveryNote": { "type": "string", "maxLength": 240 },
+        "items": { "type": "array" },
+        "paymentMethod": { "type": "string", "enum": ["easypaisa", "jazzcash", "cash_at_cart"] },
+        "paymentReference": { "type": "string", "maxLength": 60 },
+        "totalPkr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "preparing", "ready", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderCode",
+        "customerName",
+        "customerPhone",
+        "deliveryNote",
+        "items",
+        "paymentMethod",
+        "paymentReference",
+        "totalPkr",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderStatus": {
+      "title": "OrderStatus",
+      "description": "Zero-PII public status tracker synced atomically with Order.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "pattern": "^GG-[A-Z0-9]{4,8}$", "maxLength": 16 },
+        "status": { "type": "string", "enum": ["pending", "preparing", "ready", "completed", "cancelled"] },
+        "totalPkr": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "status", "totalPkr", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Allowlisted admin user UID record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["email"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Compressed shop or soup photo stored separately from frequently updated docs.",
+      "type": "object",
+      "properties": {
+        "dataUrl": { "type": "string", "maxLength": 140000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dataUrl", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/shop/{shopId}": {
+      "schema": { "$ref": "#/entities/ShopConfig" },
+      "description": "Public vendor live location, open state, and Easypaisa/JazzCash details (shopId = 'live')."
+    },
+    "/menu/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Public soup menu catalog."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders containing PII; public create only, admin-only read/update/delete."
+    },
+    "/order_status/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderStatus" },
+      "description": "Zero-PII order status document readable by exact ID only."
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Compressed image assets uploaded by admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Server/console-managed admin UIDs."
+    }
+  }
+}

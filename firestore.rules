@@ -1,0 +1,221 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == 'rWpMN1oc6qc1Fe67c9RQdS4dGGr2' ||
+        ((request.auth.token.email == 'shahabuddinma2@gmail.com' ||
+          request.auth.token.email == 'dulal@gmail.com') &&
+          request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidShop(data) {
+      return data.keys().hasAll([
+          'isOpen', 'stallName', 'city', 'landmark', 'landmarkBn', 'landmarkUr',
+          'lat', 'lng', 'easypaisaNumber', 'easypaisaTitle',
+          'jazzcashNumber', 'jazzcashTitle', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'isOpen', 'showLiveOrderBoard', 'heroImageUrl', 'stallName', 'city', 'landmark', 'landmarkBn', 'landmarkUr',
+          'lat', 'lng', 'easypaisaNumber', 'easypaisaTitle',
+          'jazzcashNumber', 'jazzcashTitle', 'updatedAt'
+        ]) &&
+        data.isOpen is bool &&
+        (!('showLiveOrderBoard' in data) || data.showLiveOrderBoard is bool) &&
+        (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 500 && (data.heroImageUrl == '' || data.heroImageUrl.matches('^(https?://.+|media:[a-zA-Z0-9_\\-]+)$')))) &&
+        data.stallName is string && data.stallName.size() >= 2 && data.stallName.size() <= 80 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        data.landmark is string && data.landmark.size() >= 2 && data.landmark.size() <= 160 &&
+        data.landmarkBn is string && data.landmarkBn.size() >= 2 && data.landmarkBn.size() <= 160 &&
+        data.landmarkUr is string && data.landmarkUr.size() >= 2 && data.landmarkUr.size() <= 160 &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.easypaisaNumber is string && data.easypaisaNumber.size() >= 7 && data.easypaisaNumber.size() <= 24 &&
+        data.easypaisaTitle is string && data.easypaisaTitle.size() >= 2 && data.easypaisaTitle.size() <= 60 &&
+        data.jazzcashNumber is string && data.jazzcashNumber.size() >= 7 && data.jazzcashNumber.size() <= 24 &&
+        data.jazzcashTitle is string && data.jazzcashTitle.size() >= 2 && data.jazzcashTitle.size() <= 60 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll([
+          'nameEn', 'nameBn', 'nameUr',
+          'descriptionEn', 'descriptionBn', 'descriptionUr',
+          'pricePkr', 'imageKey', 'servingSize', 'available', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nameEn', 'nameBn', 'nameUr',
+          'descriptionEn', 'descriptionBn', 'descriptionUr',
+          'pricePkr', 'imageKey', 'imageUrl', 'servingSize', 'available', 'updatedAt'
+        ]) &&
+        data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 100 &&
+        data.nameBn is string && data.nameBn.size() >= 2 && data.nameBn.size() <= 100 &&
+        data.nameUr is string && data.nameUr.size() >= 2 && data.nameUr.size() <= 100 &&
+        data.descriptionEn is string && data.descriptionEn.size() >= 4 && data.descriptionEn.size() <= 240 &&
+        data.descriptionBn is string && data.descriptionBn.size() >= 4 && data.descriptionBn.size() <= 240 &&
+        data.descriptionUr is string && data.descriptionUr.size() >= 4 && data.descriptionUr.size() <= 240 &&
+        data.pricePkr is number && data.pricePkr > 0 && data.pricePkr <= 50000 &&
+        data.imageKey is string && data.imageKey.size() >= 2 && data.imageKey.size() <= 60 &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500 && (data.imageUrl == '' || data.imageUrl.matches('^(https?://.+|media:[a-zA-Z0-9_\\-]+)$')))) &&
+        data.servingSize is string && data.servingSize.size() <= 40 &&
+        data.available is bool &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['dataUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['dataUrl', 'updatedAt']) &&
+        data.dataUrl is string &&
+        data.dataUrl.size() >= 30 &&
+        data.dataUrl.size() <= 140000 &&
+        data.dataUrl.matches('^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$') &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOrderPayload(data) {
+      return data.keys().hasAll([
+          'orderCode', 'customerName', 'customerPhone', 'deliveryNote',
+          'items', 'paymentMethod', 'paymentReference', 'totalPkr',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderCode', 'receiptPin', 'customerName', 'customerPhone', 'deliveryNote',
+          'items', 'paymentMethod', 'paymentReference', 'totalPkr',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.orderCode is string && data.orderCode.size() >= 6 && data.orderCode.size() <= 16 &&
+        data.orderCode.matches('^GG-[A-Z0-9]{4,8}$') &&
+        (!('receiptPin' in data) || (data.receiptPin is string && data.receiptPin.size() >= 4 && data.receiptPin.size() <= 8 && data.receiptPin.matches('^[0-9]{4,8}$'))) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80 &&
+        data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 20 &&
+        data.deliveryNote is string && data.deliveryNote.size() <= 240 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 15 &&
+        data.items[0] is map &&
+        data.items[0].keys().hasAll(['menuId', 'name', 'qty', 'unitPricePkr', 'spiceLevel', 'toppings', 'lineTotalPkr']) &&
+        data.items[0].keys().hasOnly(['menuId', 'name', 'qty', 'unitPricePkr', 'spiceLevel', 'toppings', 'lineTotalPkr']) &&
+        data.items[0].menuId is string && data.items[0].menuId.size() <= 64 &&
+        data.items[0].name is string && data.items[0].name.size() <= 120 &&
+        data.items[0].qty is number && data.items[0].qty >= 1 && data.items[0].qty <= 50 &&
+        data.items[0].unitPricePkr is number && data.items[0].unitPricePkr > 0 && data.items[0].unitPricePkr <= 50000 &&
+        data.items[0].spiceLevel is string && data.items[0].spiceLevel.size() <= 32 &&
+        data.items[0].toppings is list && data.items[0].toppings.size() <= 10 &&
+        data.items[0].lineTotalPkr is number && data.items[0].lineTotalPkr > 0 && data.items[0].lineTotalPkr <= 200000 &&
+        data.paymentMethod in ['easypaisa', 'jazzcash', 'cash_at_cart'] &&
+        data.paymentReference is string && data.paymentReference.size() <= 60 &&
+        data.totalPkr is number && data.totalPkr > 0 && data.totalPkr <= 200000 &&
+        data.status in ['pending', 'preparing', 'ready', 'completed', 'cancelled'];
+    }
+
+    function isValidOrderCreate(data) {
+      return isValidOrderPayload(data) &&
+        data.status == 'pending' &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOrderUpdate(data, prev) {
+      return isValidOrderPayload(data) &&
+        data.orderCode == prev.orderCode &&
+        data.createdAt == prev.createdAt &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOrderStatusPayload(data) {
+      return data.keys().hasAll(['orderCode', 'status', 'totalPkr', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orderCode', 'status', 'totalPkr', 'createdAt', 'updatedAt']) &&
+        data.orderCode is string && data.orderCode.size() >= 6 && data.orderCode.size() <= 16 &&
+        data.orderCode.matches('^GG-[A-Z0-9]{4,8}$') &&
+        data.status in ['pending', 'preparing', 'ready', 'completed', 'cancelled'] &&
+        data.totalPkr is number && data.totalPkr > 0 && data.totalPkr <= 200000;
+    }
+
+    function isValidOrderStatusCreate(data) {
+      return isValidOrderStatusPayload(data) &&
+        data.status == 'pending' &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOrderStatusUpdate(data, prev) {
+      return isValidOrderStatusPayload(data) &&
+        data.orderCode == prev.orderCode &&
+        data.totalPkr == prev.totalPkr &&
+        data.createdAt == prev.createdAt &&
+        data.updatedAt == request.time;
+    }
+
+    match /shop/{shopId} {
+      allow get: if isValidId(shopId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(shopId) && isValidShop(incoming());
+      allow delete: if false;
+    }
+
+    match /menu/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(itemId) && isValidMenuItem(incoming());
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /orders/{orderId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(orderId) &&
+        isValidOrderCreate(incoming()) &&
+        existsAfter(/databases/$(database)/documents/order_status/$(orderId));
+      allow update: if isAdmin() &&
+        isValidId(orderId) &&
+        isValidOrderUpdate(incoming(), existing()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /order_status/{orderId} {
+      allow get: if isValidId(orderId);
+      allow list: if resource.data.status in ['pending', 'preparing', 'ready'];
+      allow create: if isValidId(orderId) &&
+        isValidOrderStatusCreate(incoming()) &&
+        existsAfter(/databases/$(database)/documents/orders/$(orderId));
+      allow update: if isAdmin() &&
+        isValidId(orderId) &&
+        isValidOrderStatusUpdate(incoming(), existing()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(mediaId) && isValidMedia(incoming());
+      allow delete: if isAdmin() && isValidId(mediaId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
