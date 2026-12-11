@@ -13,6 +13,8 @@ export interface TranslationSet {
   heroPrimaryCta: string;
   heroSecondaryCta: string;
   heroLiveReadyCta: string;
+  downloadAppBtn: string;
+  downloadAppSub: string;
   liveBoardTitle: string;
   liveBoardSubtitle: string;
   pendingCountLabel: string;
@@ -126,6 +128,8 @@ export const TRANSLATIONS: Record<Lang, TranslationSet> = {
     heroPrimaryCta: 'সুপের মেনু দেখুন',
     heroSecondaryCta: 'লাইভ লোকেশন দেখুন',
     heroLiveReadyCta: 'লাইভ অর্ডার ও রেডি বোর্ড',
+    downloadAppBtn: 'অ্যান্ড্রয়েড অ্যাপ (APK) ডাউনলোড',
+    downloadAppSub: 'ফোনে অ্যাপ ইনস্টল করুন অথবা সরাসরি ওয়েবসাইট থেকেই অর্ডার দিন',
     liveBoardTitle: 'লাইভ অর্ডার রেডি ও কিউ বোর্ড',
     liveBoardSubtitle:
       'এখান থেকেই সরাসরি দেখুন এখন কয়টি অর্ডার পেন্ডিং, তৈরি হচ্ছে এবং কোন অর্ডারগুলো নেওয়ার জন্য প্রস্তুত। গ্রাহকের কোনো ব্যক্তিগত তথ্য প্রকাশ করা হয় না।',
@@ -251,6 +255,8 @@ export const TRANSLATIONS: Record<Lang, TranslationSet> = {
     heroPrimaryCta: 'Explore Menu',
     heroSecondaryCta: 'View Live Map',
     heroLiveReadyCta: 'Live Order & Ready Board',
+    downloadAppBtn: 'Download Android App (APK)',
+    downloadAppSub: 'Install our Android app or order directly from this website',
     liveBoardTitle: 'Live Order Ready & Queue Board',
     liveBoardSubtitle:
       'See live counts of pending, preparing, and ready-for-pickup soup orders right on the home screen. Customer personal details are kept private.',
@@ -376,6 +382,8 @@ export const TRANSLATIONS: Record<Lang, TranslationSet> = {
     heroPrimaryCta: 'مینو دیکھیں',
     heroSecondaryCta: 'لائیو لوکیشن دیکھیں',
     heroLiveReadyCta: 'لائیو آرڈر اور ریڈی بورڈ',
+    downloadAppBtn: 'اینڈرائیڈ ایپ (APK) ڈاؤن لوڈ کریں',
+    downloadAppSub: 'فون میں ایپ انسٹال کریں یا براہِ راست ویب سائٹ سے آرڈر کریں',
     liveBoardTitle: 'لائیو آرڈر ریڈی اور قطار بورڈ',
     liveBoardSubtitle:
       'یہاں سے براہِ راست دیکھیں کہ کتنے آرڈرز زیرِ التواء ہیں، بن رہے ہیں، اور کون سے آرڈرز لینے کے لیے تیار ہیں۔ صارفین کی ذاتی معلومات مخفی رہتی ہیں۔',

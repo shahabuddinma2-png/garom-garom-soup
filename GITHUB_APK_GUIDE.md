@@ -1,23 +1,37 @@
-# GitHub থেকে Android APK তৈরির নির্দেশিকা (Garom Garom Chicken Soup)
+# GitHub থেকে Android APK এবং ওয়েবসাইট (GitHub Pages) একসাথে প্রকাশের নির্দেশিকা
 
 ## ধাপ ১: AI Studio থেকে GitHub-এ কোড পুশ করুন
-- এই প্রজেক্টটি আপনার GitHub রিপোজিটরিতে (`main` বা `master` ব্রাঞ্চে) পুশ করুন।
+- এই প্রজেক্টটি আপনার GitHub রিপোজিটরিতে (`main` ব্রাঞ্চে) পুশ করুন।
 
-## ধাপ ২: GitHub-এ APK বিল্ড ওয়ার্কফ্লো যোগ করুন
-1. আপনার GitHub রিপোজিটরিতে গিয়ে **Add file → Create new file** ক্লিক করুন।
-2. ফাইলের নাম (Path) লিখুন: `.github/workflows/build-apk.yml`
-3. নিচের পুরো কোডটি কপি করে পেস্ট করুন এবং **Commit changes** দিন:
+## ধাপ ২: GitHub রিপোজিটরি Public ও GitHub Pages চালু করুন
+1. আপনার GitHub রিপোজিটরির **Settings → General → Danger Zone → Change repository visibility** থেকে রিপোজিটরিটি **Public** করুন *(ফ্রি GitHub অ্যাকাউন্টে ওয়েবসাইট লাইভ করতে Public হওয়া প্রয়োজন)*।
+2. **Settings → Pages → Build and deployment → Source** থেকে **GitHub Actions** সিলেক্ট করুন।
+
+## ধাপ ৩: `.github/workflows/build-apk.yml` আপডেট করুন
+আপনার GitHub রিপোজিটরিতে `.github/workflows/build-apk.yml` ফাইলটি খুলে **Edit (পেনসিল)** বাটনে ক্লিক করে নিচের কোডটি পেস্ট করে **Commit changes** দিন:
 
 ```yaml
-name: Build Android APK
+name: Build Android APK & Deploy Website
 
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  build-apk:
+  build-apk-and-site:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
 
     steps:
@@ -38,9 +52,9 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Build web assets
+      - name: Build web assets for APK
         env:
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+          VITE_APK_DOWNLOAD: 'false'
         run: npm run build
 
       - name: Add Android platform if missing
@@ -86,18 +100,28 @@ jobs:
           name: garom-garom-chicken-soup-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Build website with direct APK download
+        env:
+          VITE_APK_DOWNLOAD: 'true'
+        run: |
+          npm run build
+          rm -rf dist/assets/aistudio
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/garom-garom-chicken-soup.apk
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 ```
 
-## ধাপ ৩: Google Maps API Key (Secret) যোগ করুন
-- আপনার GitHub রিপোজিটরিতে যান: **Settings → Secrets and variables → Actions → New repository secret**।
-- Name: `VITE_GOOGLE_MAPS_API_KEY`
-- Value: আপনার Google Maps API Key দিন।
-- *(যদি Google Cloud Console-এ API Key-তে HTTP Referrer restriction থাকে, তাহলে APK-এর জন্য `https://localhost/*` যোগ করুন।)*
-
-## ধাপ ৪: APK বিল্ড ও ডাউনলোড করুন
-- GitHub রিপোজিটরির **Actions** ট্যাবে যান।
-- **Build Android APK** ওয়ার্কফ্লোটি চালান (**Run workflow** বা অটো চলবে)।
-- বিল্ড শেষ হলে **Artifacts** সেকশন থেকে `garom-garom-chicken-soup-apk` ডাউনলোড করে জিপ খুললেই `app-debug.apk` পেয়ে যাবেন এবং অ্যান্ড্রয়েড ফোনে ইনস্টল করতে পারবেন।
-
-## ৫. অ্যাডমিন লগইন (APK-এর ভেতর)
-- APK ওয়েবভিউয়ের ভেতর পপআপ লগইন ব্লক হতে পারে, তাই **Firebase Console → Authentication → Sign-in method** থেকে **Email/Password** চালু করে আপনার প্রি-সেট অ্যাডমিন ইমেইল ও পাসওয়ার্ড তৈরি করে নিন। এরপর ফুটারের কোণার আনমার্কড বাটনে ক্লিক করে ইমেইল-পাসওয়ার্ড দিয়ে সরাসরি লগইন করতে পারবেন।
+## ধাপ ৪: আপনার লাইভ ওয়েবসাইট লিংক
+- বিল্ড শেষ হলে আপনার ওয়েবসাইট **`https://<username>.github.io/<repo-name>/`** ঠিকানায় লাইভ হয়ে যাবে।
+- কাস্টমাররা ওয়েবসাইট থেকেই সরাসরি মেনু দেখে অর্ডার দিতে পারবেন, লাইভ লোকেশন দেখতে পারবেন, এবং **"অ্যান্ড্রয়েড অ্যাপ (APK) ডাউনলোড"** বাটনে চাপ দিয়ে সরাসরি `.apk` ডাউনলোড করতে পারবেন।

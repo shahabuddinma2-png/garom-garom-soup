@@ -1,12 +1,14 @@
 import { MenuItem, ShopConfig, SpiceLevel, ToppingOption } from '../types';
 
-export const HERO_IMAGE = '/src/assets/images/hero_chicken_soup_stall_1796833552696.jpg';
+const ASSET_BASE = import.meta.env.BASE_URL;
+
+export const HERO_IMAGE = `${ASSET_BASE}src/assets/images/hero_chicken_soup_stall_1796833552696.jpg`;
 
 export const SOUP_IMAGES: Record<string, string> = {
-  classic_yakhni: '/src/assets/images/soup_classic_yakhni_1796833552484.jpg',
-  hot_sour: '/src/assets/images/soup_hot_sour_1796833552842.jpg',
-  chicken_corn: '/src/assets/images/soup_chicken_corn_1796833552030.jpg',
-  shahi_special: '/src/assets/images/soup_shahi_special_1796833554667.jpg',
+  classic_yakhni: `${ASSET_BASE}src/assets/images/soup_classic_yakhni_1796833552484.jpg`,
+  hot_sour: `${ASSET_BASE}src/assets/images/soup_hot_sour_1796833552842.jpg`,
+  chicken_corn: `${ASSET_BASE}src/assets/images/soup_chicken_corn_1796833552030.jpg`,
+  shahi_special: `${ASSET_BASE}src/assets/images/soup_shahi_special_1796833554667.jpg`,
 };
 
 export const SPICE_LEVELS: SpiceLevel[] = ['mild', 'medium', 'hot', 'extra_hot'];
