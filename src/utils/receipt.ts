@@ -291,7 +291,6 @@ async function saveAndShareOnNativeAndroid(
     });
     await Share.share({
       title: `${receipt.shopName} · ${receipt.orderCode}`,
-      text: formatReceiptText(receipt, statusLabel, currency),
       files: [cacheFile.uri],
       dialogTitle: filename,
     });
@@ -376,7 +375,6 @@ export async function shareReceiptFileOrText(
         });
         await Share.share({
           title: `${receipt.shopName} · ${receipt.orderCode}`,
-          text,
           files: [cacheFile.uri],
           dialogTitle: filename,
         });
