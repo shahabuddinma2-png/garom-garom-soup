@@ -1,12 +1,24 @@
-name: Build Android APK
+name: Build Android APK & Deploy Website
 
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  build-apk:
+  build-apk-and-site:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
 
     steps:
@@ -27,7 +39,9 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Build web assets
+      - name: Build web assets for APK
+        env:
+          VITE_APK_DOWNLOAD: 'false'
         run: npm run build
 
       - name: Add Android platform if missing
@@ -73,3 +87,23 @@ jobs:
           name: garom-garom-chicken-soup-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Build website with direct APK download
+        env:
+          VITE_APK_DOWNLOAD: 'true'
+        run: |
+          npm run build
+          rm -rf dist/assets/aistudio
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/garom-garom-chicken-soup.apk
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
