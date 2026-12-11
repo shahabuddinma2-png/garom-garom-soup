@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { CustomerReceipt } from '../types';
 
 export function generateReceiptPin(): string {
@@ -7,6 +10,11 @@ export function generateReceiptPin(): string {
     return String(1000 + (arr[0] % 9000));
   }
   return String(1000 + Math.floor(Math.random() * 9000));
+}
+
+export function canShareReceipt(): boolean {
+  if (Capacitor.isNativePlatform()) return true;
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 }
 
 export function formatReceiptText(
@@ -197,10 +205,73 @@ export function renderReceiptCanvas(
   return canvas;
 }
 
+function dataUrlToBlob(dataUrl: string): Blob | null {
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return null;
+    const mimeMatch = parts[0].match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+    const binary = atob(parts[1]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
+async function saveAndShareOnNativeAndroid(
+  receipt: CustomerReceipt,
+  statusLabel: string,
+  currency: string,
+  dataUrl: string,
+  onStatus?: (status: 'saved_documents' | 'shared' | 'web') => void
+) {
+  const base64Data = dataUrl.split(',')[1];
+  if (!base64Data) return;
+
+  const filename = `receipt-${receipt.orderCode}.png`;
+
+  try {
+    await Filesystem.writeFile({
+      path: `GaromGaromSoup/${filename}`,
+      data: base64Data,
+      directory: Directory.Documents,
+      recursive: true,
+    });
+    onStatus?.('saved_documents');
+  } catch {
+    // Documents write may fail on restricted storage configs; continue to Cache + Share sheet
+  }
+
+  try {
+    const cacheFile = await Filesystem.writeFile({
+      path: filename,
+      data: base64Data,
+      directory: Directory.Cache,
+      recursive: true,
+    });
+    await Share.share({
+      title: `${receipt.shopName} · ${receipt.orderCode}`,
+      text: formatReceiptText(receipt, statusLabel, currency),
+      files: [cacheFile.uri],
+      dialogTitle: filename,
+    });
+    onStatus?.('shared');
+  } catch {
+    // User cancelled share sheet or device share unavailable; inline PNG preview remains visible
+  }
+}
+
 export function downloadReceiptPng(
   receipt: CustomerReceipt,
   statusLabel: string,
-  currency: string
+  currency: string,
+  options?: {
+    onStatus?: (status: 'saved_documents' | 'shared' | 'web') => void;
+  }
 ): string | null {
   const canvas = renderReceiptCanvas(receipt, statusLabel, currency);
   if (!canvas) return null;
@@ -208,7 +279,23 @@ export function downloadReceiptPng(
   const dataUrl = canvas.toDataURL('image/png');
   const filename = `receipt-${receipt.orderCode}.png`;
 
-  const triggerDownload = (href: string, revokeAfter?: () => void) => {
+  if (Capacitor.isNativePlatform()) {
+    void saveAndShareOnNativeAndroid(
+      receipt,
+      statusLabel,
+      currency,
+      dataUrl,
+      options?.onStatus
+    );
+    return dataUrl;
+  }
+
+  // Synchronous Blob conversion keeps user-gesture activation alive on mobile Chrome & Safari
+  const blob = dataUrlToBlob(dataUrl);
+  const href = blob ? URL.createObjectURL(blob) : dataUrl;
+  const isObjectUrl = Boolean(blob);
+
+  try {
     const link = document.createElement('a');
     link.download = filename;
     link.href = href;
@@ -216,23 +303,18 @@ export function downloadReceiptPng(
     link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
+    options?.onStatus?.('web');
+
     setTimeout(() => {
       link.remove();
-      revokeAfter?.();
-    }, 60_000);
-  };
-
-  if (typeof canvas.toBlob === 'function') {
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        triggerDownload(dataUrl);
-        return;
+      if (isObjectUrl) {
+        URL.revokeObjectURL(href);
       }
-      const blobUrl = URL.createObjectURL(blob);
-      triggerDownload(blobUrl, () => URL.revokeObjectURL(blobUrl));
-    }, 'image/png');
-  } else {
-    triggerDownload(dataUrl);
+    }, 60_000);
+  } catch {
+    if (isObjectUrl) {
+      URL.revokeObjectURL(href);
+    }
   }
 
   return dataUrl;
@@ -243,16 +325,39 @@ export async function shareReceiptFileOrText(
   statusLabel: string,
   currency: string
 ): Promise<boolean> {
+  const text = formatReceiptText(receipt, statusLabel, currency);
+  const canvas = renderReceiptCanvas(receipt, statusLabel, currency);
+
+  if (Capacitor.isNativePlatform() && canvas) {
+    const base64Data = canvas.toDataURL('image/png').split(',')[1];
+    if (base64Data) {
+      try {
+        const filename = `receipt-${receipt.orderCode}.png`;
+        const cacheFile = await Filesystem.writeFile({
+          path: filename,
+          data: base64Data,
+          directory: Directory.Cache,
+          recursive: true,
+        });
+        await Share.share({
+          title: `${receipt.shopName} · ${receipt.orderCode}`,
+          text,
+          files: [cacheFile.uri],
+          dialogTitle: filename,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
     return false;
   }
 
-  const text = formatReceiptText(receipt, statusLabel, currency);
-  const canvas = renderReceiptCanvas(receipt, statusLabel, currency);
   if (canvas) {
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/png')
-    );
+    const blob = dataUrlToBlob(canvas.toDataURL('image/png'));
     if (blob) {
       const file = new File([blob], `receipt-${receipt.orderCode}.png`, {
         type: 'image/png',

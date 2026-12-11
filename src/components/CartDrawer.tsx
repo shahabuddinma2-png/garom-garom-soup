@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Download, Minus, Plus, Printer, Receipt, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Check, Copy, Download, Minus, Plus, Printer, Receipt, Share2, ShieldCheck, Trash2, X } from 'lucide-react';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { TOPPING_OPTIONS } from '../data/defaults';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -14,7 +14,7 @@ import {
   ShopConfig,
   SpiceLevel,
 } from '../types';
-import { downloadReceiptPng, generateReceiptPin } from '../utils/receipt';
+import { canShareReceipt, downloadReceiptPng, generateReceiptPin, shareReceiptFileOrText } from '../utils/receipt';
 
 interface CartDrawerProps {
   open: boolean;
@@ -73,9 +73,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [savedPngUrl, setSavedPngUrl] = useState<string | null>(null);
+  const [pngSaveMode, setPngSaveMode] = useState<'saved_documents' | 'shared' | 'web' | null>(
+    null
+  );
 
   useEffect(() => {
     setSavedPngUrl(null);
+    setPngSaveMode(null);
   }, [open, activeOrderId]);
 
   if (!open) return null;
@@ -451,7 +455,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       const url = downloadReceiptPng(
                         receiptForActions,
                         t.orderStatuses[effectiveOrderStatus.status],
-                        t.currency
+                        t.currency,
+                        { onStatus: (status) => setPngSaveMode(status) }
                       );
                       if (url) setSavedPngUrl(url);
                     }}
@@ -467,11 +472,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-[11px] font-medium text-emerald-900 leading-relaxed">
-                      {lang === 'bn'
-                        ? 'রিসিট ছবি তৈরি হয়েছে! ফোনে অটো সেভ না হলে নিচের ছবির ওপর চেপে ধরে (Long Press) Save / Download image করুন।'
+                      {pngSaveMode === 'saved_documents'
+                        ? lang === 'bn'
+                          ? `ফোনের Documents/GaromGaromSoup ফোল্ডারে সেভ হয়েছে: receipt-${receiptForActions.orderCode}.png`
+                          : lang === 'ur'
+                          ? `فون کے Documents/GaromGaromSoup فولڈر میں محفوظ ہو گئی: receipt-${receiptForActions.orderCode}.png`
+                          : `Saved to Documents/GaromGaromSoup/receipt-${receiptForActions.orderCode}.png`
+                        : lang === 'bn'
+                        ? 'রিসিট ছবি তৈরি হয়েছে! ফোনে অটো সেভ না হলে শেয়ার বাটনে চাপ দিন বা নিচের ছবির ওপর চেপে ধরে (Long Press) Save / Download image করুন।'
                         : lang === 'ur'
-                        ? 'رسید کی تصویر تیار ہے! اگر خود ڈاؤن لوڈ نہ ہو تو نیچے تصویر کو دبا کر Save / Download image منتخب کریں۔'
-                        : 'Receipt image ready! If auto-download is blocked here, long-press the image below and tap Save image.'}
+                        ? 'رسید کی تصویر تیار ہے! اگر خود محفوظ نہ ہو تو شیئر بٹن دبائیں یا نیچے تصویر کو دبا کر Save / Download image منتخب کریں۔'
+                        : 'Receipt image ready! If auto-download is blocked, tap Share or long-press the image below and tap Save image.'}
                     </p>
                     <button
                       type="button"
@@ -481,6 +492,22 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       {t.closeModalBtn}
                     </button>
                   </div>
+                  {canShareReceipt() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void shareReceiptFileOrText(
+                          receiptForActions,
+                          t.orderStatuses[effectiveOrderStatus.status],
+                          t.currency
+                        );
+                      }}
+                      className="w-full py-2 px-3 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100/60 text-emerald-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.shareReceiptBtn}</span>
+                    </button>
+                  )}
                   <img
                     src={savedPngUrl}
                     alt={`${receiptForActions.orderCode} PNG`}
