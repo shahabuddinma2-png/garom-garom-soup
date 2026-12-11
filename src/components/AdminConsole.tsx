@@ -150,6 +150,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const [printingReceipt, setPrintingReceipt] = useState<{
     receipt: CustomerReceipt;
     statusLabel: string;
+    initialPngUrl?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -412,13 +413,20 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     const receipt = buildReceiptFromOrder(order);
     const statusLabel = t.orderStatuses[order.status];
     flushSync(() => {
-      setPrintingReceipt({ receipt, statusLabel });
+      setPrintingReceipt({ receipt, statusLabel, initialPngUrl: null });
     });
     try {
       window.print();
     } catch {
       // PrintableReceiptSheet modal remains open with PNG / Share options
     }
+  };
+
+  const handleDownloadOrderPng = (order: OrderRecord) => {
+    const receipt = buildReceiptFromOrder(order);
+    const statusLabel = t.orderStatuses[order.status];
+    const pngUrl = downloadReceiptPng(receipt, statusLabel, t.currency);
+    setPrintingReceipt({ receipt, statusLabel, initialPngUrl: pngUrl });
   };
 
   const buildMenuPayload = (item: MenuItem) => ({
@@ -1207,13 +1215,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        downloadReceiptPng(
-                          buildReceiptFromOrder(order),
-                          t.orderStatuses[order.status],
-                          t.currency
-                        )
-                      }
+                      onClick={() => handleDownloadOrderPng(order)}
                       className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-amber-700 hover:bg-amber-800 text-white inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Download className="w-3 h-3 shrink-0" />
@@ -1388,13 +1390,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          downloadReceiptPng(
-                            buildReceiptFromOrder(order),
-                            t.orderStatuses[order.status],
-                            t.currency
-                          )
-                        }
+                        onClick={() => handleDownloadOrderPng(order)}
                         className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-amber-700 hover:bg-amber-800 text-white inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Download className="w-3 h-3 shrink-0" />
@@ -2137,6 +2133,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       <PrintableReceiptSheet
         receipt={printingReceipt?.receipt ?? null}
         statusLabel={printingReceipt?.statusLabel ?? ''}
+        initialPngUrl={printingReceipt?.initialPngUrl ?? null}
         lang={lang}
         t={t}
         onClose={() => setPrintingReceipt(null)}

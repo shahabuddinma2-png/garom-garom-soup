@@ -16,7 +16,7 @@ function createFirestoreClient(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
         ignoreUndefinedProperties: true,
       },
       firebaseConfig.firestoreDatabaseId
@@ -104,11 +104,12 @@ export function isFirestoreUnavailableError(error: unknown): boolean {
   return (
     code === 'unavailable' ||
     message.includes('the client is offline') ||
-    message.includes('Could not reach Cloud Firestore backend')
+    message.includes('Could not reach Cloud Firestore backend') ||
+    message.includes("Backend didn't respond")
   );
 }
 
-async function testConnection() {
+async function testConnection(attempt = 0) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return;
   }
@@ -116,6 +117,12 @@ async function testConnection() {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
+      if (attempt < 1) {
+        setTimeout(() => {
+          void testConnection(attempt + 1);
+        }, 2000);
+        return;
+      }
       console.error('Please check your Firebase configuration.');
     }
   }

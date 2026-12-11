@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, Minus, Plus, Printer, Receipt, ShieldCheck, Trash2, X } from 'lucide-react';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { TOPPING_OPTIONS } from '../data/defaults';
@@ -72,6 +72,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [savedPngUrl, setSavedPngUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSavedPngUrl(null);
+  }, [open, activeOrderId]);
 
   if (!open) return null;
 
@@ -442,18 +447,45 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      downloadReceiptPng(
+                    onClick={() => {
+                      const url = downloadReceiptPng(
                         receiptForActions,
                         t.orderStatuses[effectiveOrderStatus.status],
                         t.currency
-                      )
-                    }
+                      );
+                      if (url) setSavedPngUrl(url);
+                    }}
                     className="py-2.5 px-3 text-xs font-semibold bg-amber-700 hover:bg-amber-800 text-white rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 shrink-0" />
                     <span>{t.downloadReceiptBtn}</span>
                   </button>
+                </div>
+              )}
+
+              {savedPngUrl && receiptForActions && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-[11px] font-medium text-emerald-900 leading-relaxed">
+                      {lang === 'bn'
+                        ? 'রিসিট ছবি তৈরি হয়েছে! ফোনে অটো সেভ না হলে নিচের ছবির ওপর চেপে ধরে (Long Press) Save / Download image করুন।'
+                        : lang === 'ur'
+                        ? 'رسید کی تصویر تیار ہے! اگر خود ڈاؤن لوڈ نہ ہو تو نیچے تصویر کو دبا کر Save / Download image منتخب کریں۔'
+                        : 'Receipt image ready! If auto-download is blocked here, long-press the image below and tap Save image.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSavedPngUrl(null)}
+                      className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 shrink-0 cursor-pointer"
+                    >
+                      {t.closeModalBtn}
+                    </button>
+                  </div>
+                  <img
+                    src={savedPngUrl}
+                    alt={`${receiptForActions.orderCode} PNG`}
+                    className="w-full rounded-lg border border-emerald-200 bg-white"
+                  />
                 </div>
               )}
 

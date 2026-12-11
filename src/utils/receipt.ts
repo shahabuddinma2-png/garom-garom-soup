@@ -201,16 +201,41 @@ export function downloadReceiptPng(
   receipt: CustomerReceipt,
   statusLabel: string,
   currency: string
-): void {
+): string | null {
   const canvas = renderReceiptCanvas(receipt, statusLabel, currency);
-  if (!canvas) return;
+  if (!canvas) return null;
 
-  const link = document.createElement('a');
-  link.download = `receipt-${receipt.orderCode}.png`;
-  link.href = canvas.toDataURL('image/png');
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  const dataUrl = canvas.toDataURL('image/png');
+  const filename = `receipt-${receipt.orderCode}.png`;
+
+  const triggerDownload = (href: string, revokeAfter?: () => void) => {
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = href;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => {
+      link.remove();
+      revokeAfter?.();
+    }, 60_000);
+  };
+
+  if (typeof canvas.toBlob === 'function') {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        triggerDownload(dataUrl);
+        return;
+      }
+      const blobUrl = URL.createObjectURL(blob);
+      triggerDownload(blobUrl, () => URL.revokeObjectURL(blobUrl));
+    }, 'image/png');
+  } else {
+    triggerDownload(dataUrl);
+  }
+
+  return dataUrl;
 }
 
 export async function shareReceiptFileOrText(

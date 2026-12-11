@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, Printer, Share2, X } from 'lucide-react';
 import { TranslationSet } from '../i18n/translations';
 import { CustomerReceipt, Lang, SpiceLevel } from '../types';
@@ -10,6 +10,7 @@ import {
 interface PrintableReceiptSheetProps {
   receipt: CustomerReceipt | null;
   statusLabel: string;
+  initialPngUrl?: string | null;
   lang: Lang;
   t: TranslationSet;
   onClose: () => void;
@@ -18,10 +19,17 @@ interface PrintableReceiptSheetProps {
 export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
   receipt,
   statusLabel,
+  initialPngUrl = null,
   lang,
   t,
   onClose,
 }) => {
+  const [savedPngUrl, setSavedPngUrl] = useState<string | null>(initialPngUrl);
+
+  useEffect(() => {
+    setSavedPngUrl(initialPngUrl || null);
+  }, [receipt?.orderCode, initialPngUrl]);
+
   if (!receipt) return null;
 
   const canShare =
@@ -72,7 +80,10 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => downloadReceiptPng(receipt, statusLabel, t.currency)}
+            onClick={() => {
+              const url = downloadReceiptPng(receipt, statusLabel, t.currency);
+              if (url) setSavedPngUrl(url);
+            }}
             className="flex-1 min-w-[110px] py-2 px-3 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
@@ -91,6 +102,32 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
             </button>
           )}
         </div>
+
+        {savedPngUrl && (
+          <div className="px-4 py-3 bg-emerald-50 border-b border-emerald-200 space-y-2.5 print:hidden">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[11px] font-medium text-emerald-900 leading-relaxed">
+                {lang === 'bn'
+                  ? 'রিসিট ছবি তৈরি হয়েছে! অটো ডাউনলোড না হলে নিচের ছবির ওপর চেপে ধরে (Long Press) Save / Download image করুন।'
+                  : lang === 'ur'
+                  ? 'رسید کی تصویر تیار ہے! اگر خود ڈاؤن لوڈ نہ ہو تو نیچے تصویر کو دبا کر Save / Download image منتخب کریں۔'
+                  : 'Receipt image ready! If auto-download is blocked here, long-press (or right-click) the image below and tap Save image.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setSavedPngUrl(null)}
+                className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 shrink-0 cursor-pointer"
+              >
+                {t.closeModalBtn}
+              </button>
+            </div>
+            <img
+              src={savedPngUrl}
+              alt={`${receipt.orderCode} PNG`}
+              className="w-full max-w-xs mx-auto rounded-lg border border-emerald-200 bg-white shadow-sm"
+            />
+          </div>
+        )}
 
         {/* Clean Printable Thermal / A4 Receipt Sheet */}
         <div className="p-4 sm:p-5 print:p-0">
