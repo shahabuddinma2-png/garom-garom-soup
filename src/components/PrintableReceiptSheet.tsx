@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, Printer, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, FileText, Printer, Share2, X } from 'lucide-react';
 import { TranslationSet } from '../i18n/translations';
 import { CustomerReceipt, Lang, SpiceLevel } from '../types';
 import {
   canShareReceipt,
-  downloadReceiptPng,
+  downloadReceiptPdf,
   formatReceiptText,
-  GeneratedReceiptImage,
+  GeneratedReceiptPdf,
   ReceiptSaveStatus,
   shareReceiptFileOrText,
 } from '../utils/receipt';
@@ -14,8 +14,6 @@ import {
 interface PrintableReceiptSheetProps {
   receipt: CustomerReceipt | null;
   statusLabel: string;
-  initialPngAsset?: GeneratedReceiptImage | null;
-  initialSaveStatus?: ReceiptSaveStatus | null;
   lang: Lang;
   t: TranslationSet;
   onClose: () => void;
@@ -24,52 +22,49 @@ interface PrintableReceiptSheetProps {
 export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
   receipt,
   statusLabel,
-  initialPngAsset = null,
-  initialSaveStatus = null,
   lang,
   t,
   onClose,
 }) => {
-  const [pngAsset, setPngAsset] = useState<GeneratedReceiptImage | null>(initialPngAsset);
-  const [saveMode, setSaveMode] = useState<ReceiptSaveStatus | null>(initialSaveStatus);
+  const [pdfAsset, setPdfAsset] = useState<GeneratedReceiptPdf | null>(null);
+  const [saveMode, setSaveMode] = useState<ReceiptSaveStatus | null>(null);
   const [copiedText, setCopiedText] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
   useEffect(() => {
-    setPngAsset(initialPngAsset || null);
-    setSaveMode(initialSaveStatus || null);
+    setPdfAsset(null);
+    setSaveMode(null);
     setCopiedText(false);
     setShareNote(null);
-  }, [receipt?.orderCode, initialPngAsset, initialSaveStatus]);
+  }, [receipt?.orderCode]);
 
   useEffect(() => {
-    const currentBlob = pngAsset?.blobUrl;
+    const currentBlob = pdfAsset?.blobUrl;
     return () => {
       if (currentBlob) {
         URL.revokeObjectURL(currentBlob);
       }
     };
-  }, [pngAsset?.blobUrl]);
+  }, [pdfAsset?.blobUrl]);
 
   if (!receipt) return null;
 
   const canShare = canShareReceipt();
-  const previewSrc = pngAsset ? pngAsset.blobUrl || pngAsset.dataUrl : null;
 
   const handlePrintNow = () => {
     try {
       window.print();
     } catch {
-      // Fallback handled by PNG / Open / Share controls
+      // Fallback handled by Download PDF / Share controls on this same page
     }
   };
 
-  const handleDownloadPng = () => {
+  const handleDownloadPdf = () => {
     setShareNote(null);
-    const asset = downloadReceiptPng(receipt, statusLabel, t.currency, {
+    const asset = downloadReceiptPdf(receipt, statusLabel, t.currency, {
       onStatus: (status) => setSaveMode(status),
     });
-    if (asset) setPngAsset(asset);
+    if (asset) setPdfAsset(asset);
   };
 
   const handleShareNow = async () => {
@@ -78,10 +73,10 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
     if (!ok) {
       setShareNote(
         lang === 'bn'
-          ? 'সরাসরি শেয়ার এই ব্রাউজার ফ্রেমে বন্ধ আছে — "নতুন ট্যাবে খুলুন" চাপুন অথবা নিচের ছবি চেপে ধরে Save করুন।'
+          ? 'সরাসরি শেয়ার এই ব্রাউজার ফ্রেমে বন্ধ আছে — "PDF ডাউনলোড" বা "নতুন ট্যাবে PDF খুলুন" ব্যবহার করুন।'
           : lang === 'ur'
-          ? 'اس فریم میں براہ راست شیئر دستیاب نہیں — "نئی ٹیب میں کھولیں" دبائیں یا نیچے تصویر کو دبا کر Save کریں۔'
-          : 'Share is blocked inside this frame — tap "Open Image" or long-press the image below to save.'
+          ? 'اس فریم میں براہ راست شیئر دستیاب نہیں — "PDF ڈاؤن لوڈ" یا "نئی ٹیب میں کھولیں" استعمال کریں۔'
+          : 'Share is unavailable inside this frame — tap "Download PDF" or "Open PDF".'
       );
     }
   };
@@ -101,27 +96,27 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
   const statusHelperText =
     saveMode === 'saved_documents'
       ? lang === 'bn'
-        ? `ফোনের Documents/GaromGaromSoup ফোল্ডারে সেভ হয়েছে: ${pngAsset?.filename || ''}`
+        ? `ফোনের Documents/GaromGaromSoup ফোল্ডারে PDF সেভ হয়েছে: ${pdfAsset?.filename || ''}`
         : lang === 'ur'
-        ? `فون کے Documents/GaromGaromSoup فولڈر میں محفوظ ہو گئی: ${pngAsset?.filename || ''}`
-        : `Saved to Documents/GaromGaromSoup/${pngAsset?.filename || ''}`
+        ? `فون کے Documents/GaromGaromSoup فولڈر میں PDF محفوظ ہو گئی: ${pdfAsset?.filename || ''}`
+        : `Saved PDF to Documents/GaromGaromSoup/${pdfAsset?.filename || ''}`
       : saveMode === 'iframe'
       ? lang === 'bn'
-        ? 'প্রিভিউ ফ্রেমে অটো-ডাউনলোড ব্লক থাকলে "নতুন ট্যাবে খুলুন" চাপ দিয়ে Chrome থেকে সেভ করুন অথবা ছবিতে চেপে ধরে Save image দিন।'
+        ? 'প্রিভিউ ফ্রেম থেকে অটো-ডাউনলোড ব্লক থাকলে "নতুন ট্যাবে PDF খুলুন" চাপ দিয়ে ব্রাউজার থেকে সেভ বা প্রিন্ট করুন।'
         : lang === 'ur'
-        ? 'اگر خود ڈاؤن لوڈ بلاک ہو تو "نئی ٹیب میں کھولیں" دبا کر کروم سے محفوظ کریں یا تصویر کو دبا کر Save image منتخب کریں۔'
-        : 'Preview frames often block automatic file downloads — tap "Open Image" to save from your browser tab, or long-press the image.'
+        ? 'اگر خود ڈاؤن لوڈ بلاک ہو تو "نئی ٹیب میں PDF کھولیں" دبا کر محفوظ یا پرنٹ کریں۔'
+        : 'Preview frames may block direct file downloads — tap "Open PDF" to view, save, or print from a browser tab.'
       : saveMode === 'error'
       ? lang === 'bn'
-        ? 'সরাসরি ফাইল সেভ করা যায়নি — "নতুন ট্যাবে খুলুন" অথবা নিচের ছবিতে চেপে ধরে Save image দিন।'
+        ? 'সরাসরি PDF ডাউনলোড ব্যর্থ হয়েছে — "নতুন ট্যাবে PDF খুলুন" অথবা "কপি রিসিট" ব্যবহার করুন।'
         : lang === 'ur'
-        ? 'براہ راست محفوظ نہیں ہو سکا — "نئی ٹیب میں کھولیں" یا نیچے تصویر کو دبا کر Save image منتخب کریں۔'
-        : 'Direct save was blocked — tap "Open Image" or long-press the image below.'
+        ? 'براہ راست PDF محفوظ نہیں ہو سکا — "نئی ٹیب میں PDF کھولیں" یا "رسید کاپی" استعمال کریں۔'
+        : 'Direct PDF download was blocked — tap "Open PDF" or "Copy Receipt".'
       : lang === 'bn'
-      ? 'রিসিট PNG তৈরি হয়েছে! অটো সেভ না হলে "নতুন ট্যাবে খুলুন" বাটনে চাপ দিন অথবা নিচের ছবি চেপে ধরে Save image করুন।'
+      ? `PDF ফাইল তৈরি হয়েছে (${pdfAsset?.filename || ''})! অটো সেভ না হলে নিচের বাটন থেকে সরাসরি খুলুন বা সেভ করুন।`
       : lang === 'ur'
-      ? 'رسید کی PNG تیار ہے! اگر خود محفوظ نہ ہو تو "نئی ٹیب میں کھولیں" دبائیں یا تصویر کو دبا کر Save image کریں۔'
-      : 'Receipt PNG ready! If it did not auto-download, tap "Open Image" or long-press the image below.';
+      ? `PDF فائل تیار ہے (${pdfAsset?.filename || ''})! اگر خود محفوظ نہ ہو تو نیچے بٹن سے کھولیں یا محفوظ کریں۔`
+      : `PDF ready (${pdfAsset?.filename || ''})! Tap "Open PDF" or "Save PDF" below if it did not auto-download.`;
 
   return (
     <div
@@ -148,22 +143,22 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
           </button>
         </div>
 
-        {/* One-Click Print / PNG / Share Bar (hidden during printing) */}
+        {/* Unified Print + PDF + Share Action Bar on the Same Page (hidden during printing) */}
         <div className="px-4 py-3 bg-[#F3F1EC] border-b border-stone-200 flex flex-wrap items-center gap-2 shrink-0 print:hidden">
           <button
             type="button"
             onClick={handlePrintNow}
-            className="flex-1 min-w-[115px] py-2 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="flex-1 min-w-[115px] py-2.5 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5 shrink-0" />
             <span>{t.printReceiptBtn}</span>
           </button>
           <button
             type="button"
-            onClick={handleDownloadPng}
-            className="flex-1 min-w-[115px] py-2 px-3 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            onClick={handleDownloadPdf}
+            className="flex-1 min-w-[125px] py-2.5 px-3 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 shrink-0" />
+            <FileText className="w-3.5 h-3.5 shrink-0" />
             <span>{t.downloadReceiptBtn}</span>
           </button>
           {canShare && (
@@ -172,7 +167,7 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
               onClick={() => {
                 void handleShareNow();
               }}
-              className="py-2 px-3 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 text-zinc-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="py-2.5 px-3 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 text-zinc-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5 shrink-0" />
               <span>{t.shareReceiptBtn}</span>
@@ -188,7 +183,7 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
             </div>
           )}
 
-          {pngAsset && previewSrc && (
+          {pdfAsset && (
             <div className="px-4 py-3 bg-emerald-50 border-b border-emerald-200 space-y-2.5 print:hidden">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-[11px] font-medium text-emerald-950 leading-relaxed">
@@ -196,7 +191,7 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={() => setPngAsset(null)}
+                  onClick={() => setPdfAsset(null)}
                   className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 shrink-0 cursor-pointer"
                 >
                   {t.closeModalBtn}
@@ -205,7 +200,7 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
 
               <div className="flex flex-wrap items-center gap-2">
                 <a
-                  href={previewSrc}
+                  href={pdfAsset.blobUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 min-w-[130px] py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
@@ -213,24 +208,24 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {lang === 'bn'
-                      ? 'নতুন ট্যাবে খুলুন'
+                      ? 'নতুন ট্যাবে PDF খুলুন'
                       : lang === 'ur'
-                      ? 'نئی ٹیب میں کھولیں'
-                      : 'Open Image'}
+                      ? 'نئی ٹیب میں PDF کھولیں'
+                      : 'Open PDF'}
                   </span>
                 </a>
                 <a
-                  href={previewSrc}
-                  download={pngAsset.filename}
-                  className="flex-1 min-w-[130px] py-2 px-3 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100/60 text-emerald-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  href={pdfAsset.blobUrl}
+                  download={pdfAsset.filename}
+                  className="flex-1 min-w-[120px] py-2 px-3 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100/60 text-emerald-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {lang === 'bn'
-                      ? 'PNG সেভ লিংক'
+                      ? 'PDF সেভ লিংক'
                       : lang === 'ur'
-                      ? 'PNG محفوظ کریں'
-                      : 'Save PNG'}
+                      ? 'PDF محفوظ کریں'
+                      : 'Save PDF'}
                   </span>
                 </a>
                 <button
@@ -256,12 +251,6 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
                   </span>
                 </button>
               </div>
-
-              <img
-                src={previewSrc}
-                alt={`${receipt.orderCode} PNG`}
-                className="w-full max-w-xs mx-auto rounded-lg border border-emerald-200 bg-white shadow-sm"
-              />
             </div>
           )}
 

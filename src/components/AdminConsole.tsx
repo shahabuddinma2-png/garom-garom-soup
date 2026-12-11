@@ -1,12 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import {
   Banknote,
   Bell,
   CheckCircle2,
   Clock,
   Crosshair,
-  Download,
   Eye,
   EyeOff,
   History,
@@ -61,11 +59,6 @@ import {
   ShopConfig,
 } from '../types';
 import { isValidImageInput, sanitizeImageRef, uploadAdminPhoto } from '../utils/media';
-import {
-  downloadReceiptPng,
-  GeneratedReceiptImage,
-  ReceiptSaveStatus,
-} from '../utils/receipt';
 import { LiveVendorMap } from './LiveVendorMap';
 import { PrintableReceiptSheet } from './PrintableReceiptSheet';
 import { ResolvedImage } from './ResolvedImage';
@@ -154,8 +147,6 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const [printingReceipt, setPrintingReceipt] = useState<{
     receipt: CustomerReceipt;
     statusLabel: string;
-    initialPngAsset?: GeneratedReceiptImage | null;
-    initialSaveStatus?: ReceiptSaveStatus | null;
   } | null>(null);
 
   useEffect(() => {
@@ -417,41 +408,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handlePrintOrderReceipt = (order: OrderRecord) => {
     const receipt = buildReceiptFromOrder(order);
     const statusLabel = t.orderStatuses[order.status];
-    flushSync(() => {
-      setPrintingReceipt({
-        receipt,
-        statusLabel,
-        initialPngAsset: null,
-        initialSaveStatus: null,
-      });
-    });
-    try {
-      window.print();
-    } catch {
-      // PrintableReceiptSheet modal remains open with PNG / Share options
-    }
-  };
-
-  const handleDownloadOrderPng = (order: OrderRecord) => {
-    const receipt = buildReceiptFromOrder(order);
-    const statusLabel = t.orderStatuses[order.status];
-    let syncStatus: ReceiptSaveStatus | null = null;
-    const pngAsset = downloadReceiptPng(receipt, statusLabel, t.currency, {
-      onStatus: (status) => {
-        syncStatus = status;
-        setPrintingReceipt((prev) =>
-          prev && prev.receipt.orderId === receipt.orderId
-            ? { ...prev, initialSaveStatus: status }
-            : prev
-        );
-      },
-    });
-    setPrintingReceipt({
-      receipt,
-      statusLabel,
-      initialPngAsset: pngAsset,
-      initialSaveStatus: syncStatus,
-    });
+    setPrintingReceipt({ receipt, statusLabel });
   };
 
   const buildMenuPayload = (item: MenuItem) => ({
@@ -1228,23 +1185,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                     </div>
                   </div>
 
-                  {/* Print & Download PNG Row (Copy removed per request) */}
-                  <div className="pt-2.5 border-t border-stone-100 grid grid-cols-2 gap-1.5">
+                  {/* Unified Print & PDF Receipt Button */}
+                  <div className="pt-2.5 border-t border-stone-100">
                     <button
                       type="button"
                       onClick={() => handlePrintOrderReceipt(order)}
-                      className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-zinc-900 hover:bg-zinc-800 text-white inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="w-full px-3 py-1.5 rounded-md text-[11px] font-semibold bg-zinc-900 hover:bg-zinc-800 text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       <Printer className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{t.printReceiptBtn}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadOrderPng(order)}
-                      className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-amber-700 hover:bg-amber-800 text-white inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Download className="w-3 h-3 shrink-0" />
-                      <span className="truncate">PNG</span>
+                      <span>{t.viewReceiptBtn}</span>
                     </button>
                   </div>
 
@@ -1404,22 +1353,14 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       </div>
                     </div>
 
-                    <div className="pt-2.5 border-t border-stone-100 grid grid-cols-2 gap-1.5">
+                    <div className="pt-2.5 border-t border-stone-100">
                       <button
                         type="button"
                         onClick={() => handlePrintOrderReceipt(order)}
-                        className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-zinc-900 hover:bg-zinc-800 text-white inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        className="w-full px-3 py-1.5 rounded-md text-[11px] font-semibold bg-zinc-900 hover:bg-zinc-800 text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         <Printer className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{t.printReceiptBtn}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadOrderPng(order)}
-                        className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-amber-700 hover:bg-amber-800 text-white inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Download className="w-3 h-3 shrink-0" />
-                        <span className="truncate">PNG</span>
+                        <span>{t.viewReceiptBtn}</span>
                       </button>
                     </div>
 
@@ -2158,8 +2099,6 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       <PrintableReceiptSheet
         receipt={printingReceipt?.receipt ?? null}
         statusLabel={printingReceipt?.statusLabel ?? ''}
-        initialPngAsset={printingReceipt?.initialPngAsset ?? null}
-        initialSaveStatus={printingReceipt?.initialSaveStatus ?? null}
         lang={lang}
         t={t}
         onClose={() => setPrintingReceipt(null)}

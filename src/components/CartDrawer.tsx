@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, Minus, Plus, Printer, Receipt, Share2, ShieldCheck, Trash2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Copy, Minus, Plus, Printer, Receipt, ShieldCheck, Trash2, X } from 'lucide-react';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { TOPPING_OPTIONS } from '../data/defaults';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -14,15 +14,7 @@ import {
   ShopConfig,
   SpiceLevel,
 } from '../types';
-import {
-  canShareReceipt,
-  downloadReceiptPng,
-  formatReceiptText,
-  GeneratedReceiptImage,
-  generateReceiptPin,
-  ReceiptSaveStatus,
-  shareReceiptFileOrText,
-} from '../utils/receipt';
+import { generateReceiptPin } from '../utils/receipt';
 
 interface CartDrawerProps {
   open: boolean;
@@ -80,24 +72,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [pngAsset, setPngAsset] = useState<GeneratedReceiptImage | null>(null);
-  const [pngSaveMode, setPngSaveMode] = useState<ReceiptSaveStatus | null>(null);
-  const [copiedReceiptText, setCopiedReceiptText] = useState(false);
-
-  useEffect(() => {
-    setPngAsset(null);
-    setPngSaveMode(null);
-    setCopiedReceiptText(false);
-  }, [open, activeOrderId]);
-
-  useEffect(() => {
-    const currentBlob = pngAsset?.blobUrl;
-    return () => {
-      if (currentBlob) {
-        URL.revokeObjectURL(currentBlob);
-      }
-    };
-  }, [pngAsset?.blobUrl]);
 
   if (!open) return null;
 
@@ -450,162 +424,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Print & Download PNG Receipt Buttons */}
+              {/* Unified Print & PDF Receipt Action */}
               {receiptForActions && (
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onPrintReceipt(
-                        receiptForActions,
-                        t.orderStatuses[effectiveOrderStatus.status]
-                      )
-                    }
-                    className="py-2.5 px-3 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t.printReceiptBtn}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const asset = downloadReceiptPng(
-                        receiptForActions,
-                        t.orderStatuses[effectiveOrderStatus.status],
-                        t.currency,
-                        { onStatus: (status) => setPngSaveMode(status) }
-                      );
-                      if (asset) setPngAsset(asset);
-                    }}
-                    className="py-2.5 px-3 text-xs font-semibold bg-amber-700 hover:bg-amber-800 text-white rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t.downloadReceiptBtn}</span>
-                  </button>
-                </div>
-              )}
-
-              {pngAsset && receiptForActions && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-[11px] font-medium text-emerald-950 leading-relaxed">
-                      {pngSaveMode === 'saved_documents'
-                        ? lang === 'bn'
-                          ? `ফোনের Documents/GaromGaromSoup ফোল্ডারে সেভ হয়েছে: ${pngAsset.filename}`
-                          : lang === 'ur'
-                          ? `فون کے Documents/GaromGaromSoup فولڈر میں محفوظ ہو گئی: ${pngAsset.filename}`
-                          : `Saved to Documents/GaromGaromSoup/${pngAsset.filename}`
-                        : pngSaveMode === 'iframe'
-                        ? lang === 'bn'
-                          ? 'প্রিভিউ ফ্রেম থেকে অটো-ডাউনলোড বন্ধ থাকলে "নতুন ট্যাবে খুলুন" চাপুন অথবা নিচের ছবির ওপর চেপে ধরে Save image দিন।'
-                          : lang === 'ur'
-                          ? 'اگر خود ڈاؤن لوڈ بلاک ہو تو "نئی ٹیب میں کھولیں" دبائیں یا تصویر کو دبا کر Save image منتخب کریں۔'
-                          : 'Preview frames often block auto-downloads — tap "Open Image" or long-press the image below.'
-                        : lang === 'bn'
-                        ? 'রিসিট PNG তৈরি হয়েছে! অটো সেভ না হলে "নতুন ট্যাবে খুলুন" চাপুন বা নিচের ছবির ওপর চেপে ধরে Save image করুন।'
-                        : lang === 'ur'
-                        ? 'رسید کی تصویر تیار ہے! اگر خود محفوظ نہ ہو تو "نئی ٹیب میں کھولیں" دبائیں یا تصویر کو دبا کر Save image کریں۔'
-                        : 'Receipt image ready! If blocked, tap "Open Image" or long-press the image below to Save image.'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setPngAsset(null)}
-                      className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 shrink-0 cursor-pointer"
-                    >
-                      {t.closeModalBtn}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <a
-                      href={pngAsset.blobUrl || pngAsset.dataUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="py-2 px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
-                    >
-                      <ExternalLink className="w-3 h-3 shrink-0" />
-                      <span>
-                        {lang === 'bn'
-                          ? 'নতুন ট্যাবে খুলুন'
-                          : lang === 'ur'
-                          ? 'نئی ٹیب میں کھولیں'
-                          : 'Open Image'}
-                      </span>
-                    </a>
-                    <a
-                      href={pngAsset.blobUrl || pngAsset.dataUrl}
-                      download={pngAsset.filename}
-                      className="py-2 px-2.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100/60 text-emerald-900 text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
-                    >
-                      <Download className="w-3 h-3 shrink-0" />
-                      <span>
-                        {lang === 'bn'
-                          ? 'PNG সেভ লিংক'
-                          : lang === 'ur'
-                          ? 'PNG محفوظ کریں'
-                          : 'Save PNG'}
-                      </span>
-                    </a>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {canShareReceipt() && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void shareReceiptFileOrText(
-                            receiptForActions,
-                            t.orderStatuses[effectiveOrderStatus.status],
-                            t.currency
-                          );
-                        }}
-                        className="py-2 px-2.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100/60 text-emerald-900 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <Share2 className="w-3 h-3 shrink-0" />
-                        <span>{t.shareReceiptBtn}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleCopy(
-                          'receipt_text',
-                          formatReceiptText(
-                            receiptForActions,
-                            t.orderStatuses[effectiveOrderStatus.status],
-                            t.currency
-                          )
-                        );
-                        setCopiedReceiptText(true);
-                        setTimeout(() => setCopiedReceiptText(false), 1800);
-                      }}
-                      className={`py-2 px-2.5 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 text-zinc-800 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer ${
-                        canShareReceipt() ? '' : 'col-span-2'
-                      }`}
-                    >
-                      {copiedReceiptText ? (
-                        <Check className="w-3 h-3 text-emerald-700 shrink-0" />
-                      ) : (
-                        <Copy className="w-3 h-3 shrink-0" />
-                      )}
-                      <span>
-                        {copiedReceiptText
-                          ? t.copied
-                          : lang === 'bn'
-                          ? 'কপি রিসিট'
-                          : lang === 'ur'
-                          ? 'رسید کاپی'
-                          : 'Copy Text'}
-                      </span>
-                    </button>
-                  </div>
-
-                  <img
-                    src={pngAsset.blobUrl || pngAsset.dataUrl}
-                    alt={`${receiptForActions.orderCode} PNG`}
-                    className="w-full rounded-lg border border-emerald-200 bg-white"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPrintReceipt(
+                      receiptForActions,
+                      t.orderStatuses[effectiveOrderStatus.status]
+                    )
+                  }
+                  className="w-full py-2.5 px-4 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.viewReceiptBtn}</span>
+                </button>
               )}
 
               {/* Live Synced Order Status */}

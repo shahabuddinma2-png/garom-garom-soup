@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { flushSync } from 'react-dom';
 import {
   Check,
   CheckCircle2,
@@ -471,14 +470,7 @@ function StorefrontApp() {
   };
 
   const handlePrintReceipt = (receipt: CustomerReceipt, statusLabel: string) => {
-    flushSync(() => {
-      setPrintPayload({ receipt, statusLabel });
-    });
-    try {
-      window.print();
-    } catch {
-      // PrintableReceiptSheet modal remains open with PDF / PNG / Share options
-    }
+    setPrintPayload({ receipt, statusLabel });
   };
 
   const localizedLandmark =

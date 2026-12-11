@@ -10,9 +10,8 @@ export type ReceiptSaveStatus =
   | 'iframe'
   | 'error';
 
-export interface GeneratedReceiptImage {
-  dataUrl: string;
-  blobUrl: string | null;
+export interface GeneratedReceiptPdf {
+  blobUrl: string;
   filename: string;
 }
 
@@ -75,38 +74,41 @@ export function formatReceiptText(
   ].join('\n');
 }
 
-export function renderReceiptCanvas(
+function renderReceiptCanvas(
   receipt: CustomerReceipt,
   statusLabel: string,
   currency: string
 ): HTMLCanvasElement | null {
   const safeItems = Array.isArray(receipt.items) ? receipt.items : [];
-  const width = 640;
+  const scale = 2;
+  const logicalWidth = 640;
   const lineHeight = 28;
   const itemRows = safeItems.reduce((sum, item) => {
     const toppings = Array.isArray(item.toppings) ? item.toppings : [];
     return sum + 1 + (toppings.length ? 1 : 0);
   }, 0);
-  const height = 490 + Math.max(1, itemRows) * lineHeight;
+  const logicalHeight = 490 + Math.max(1, itemRows) * lineHeight;
 
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = logicalWidth * scale;
+  canvas.height = logicalHeight * scale;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // Background paper
-  ctx.fillStyle = '#FAF9F6';
-  ctx.fillRect(0, 0, width, height);
+  ctx.scale(scale, scale);
+
+  // Crisp white background for clean PDF & printing
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, logicalWidth, logicalHeight);
 
   // Outer receipt border
-  ctx.strokeStyle = '#D6D3CD';
+  ctx.strokeStyle = '#D4D4D8';
   ctx.lineWidth = 2;
-  ctx.strokeRect(16, 16, width - 32, height - 32);
+  ctx.strokeRect(16, 16, logicalWidth - 32, logicalHeight - 32);
 
   // Header band
   ctx.fillStyle = '#18181B';
-  ctx.fillRect(16, 16, width - 32, 110);
+  ctx.fillRect(16, 16, logicalWidth - 32, 110);
 
   ctx.fillStyle = '#FBBF24';
   ctx.font = 'bold 13px "DM Sans", "Hind Siliguri", sans-serif';
@@ -121,11 +123,11 @@ export function renderReceiptCanvas(
   ctx.fillText(String(receipt.shopLandmark || '').slice(0, 62), 36, 106);
 
   // Order Code + Secret PIN box
-  ctx.fillStyle = '#F3F1EC';
-  ctx.fillRect(36, 144, width - 72, 84);
-  ctx.strokeStyle = '#E7E5E4';
+  ctx.fillStyle = '#F4F4F5';
+  ctx.fillRect(36, 144, logicalWidth - 72, 84);
+  ctx.strokeStyle = '#E4E4E7';
   ctx.lineWidth = 1;
-  ctx.strokeRect(36, 144, width - 72, 84);
+  ctx.strokeRect(36, 144, logicalWidth - 72, 84);
 
   ctx.fillStyle = '#52525B';
   ctx.font = '13px "DM Sans", "Hind Siliguri", sans-serif';
@@ -158,10 +160,10 @@ export function renderReceiptCanvas(
   y += 22;
 
   // Divider
-  ctx.strokeStyle = '#D6D3CD';
+  ctx.strokeStyle = '#D4D4D8';
   ctx.beginPath();
   ctx.moveTo(36, y);
-  ctx.lineTo(width - 36, y);
+  ctx.lineTo(logicalWidth - 36, y);
   ctx.stroke();
   y += 28;
 
@@ -184,7 +186,7 @@ export function renderReceiptCanvas(
       ctx.fillText(`${item.qty}x ${item.name || ''}`.slice(0, 46), 36, y);
       const priceText = `${currency} ${item.lineTotalPkr ?? 0}`;
       const priceWidth = ctx.measureText(priceText).width;
-      ctx.fillText(priceText, width - 36 - priceWidth, y);
+      ctx.fillText(priceText, logicalWidth - 36 - priceWidth, y);
       y += 22;
 
       ctx.fillStyle = '#52525B';
@@ -201,7 +203,7 @@ export function renderReceiptCanvas(
   ctx.strokeStyle = '#18181B';
   ctx.beginPath();
   ctx.moveTo(36, y);
-  ctx.lineTo(width - 36, y);
+  ctx.lineTo(logicalWidth - 36, y);
   ctx.stroke();
   y += 30;
 
@@ -210,7 +212,7 @@ export function renderReceiptCanvas(
   ctx.fillText('TOTAL PAID / DUE', 36, y);
   const totalStr = `${currency} ${receipt.totalPkr ?? 0}`;
   const totalWidth = ctx.measureText(totalStr).width;
-  ctx.fillText(totalStr, width - 36 - totalWidth, y);
+  ctx.fillText(totalStr, logicalWidth - 36 - totalWidth, y);
   y += 26;
 
   ctx.fillStyle = '#52525B';
@@ -236,37 +238,128 @@ export function renderReceiptCanvas(
   return canvas;
 }
 
-function dataUrlToBlob(dataUrl: string): Blob | null {
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Wraps a high-DPI JPEG receipt image inside a standards-compliant PDF 1.4 document.
+ * Preserves Bengali, Urdu, and English Unicode rendering cleanly with zero external font dependencies.
+ */
+function buildPdfBytesFromCanvas(canvas: HTMLCanvasElement): Uint8Array | null {
   try {
-    const parts = dataUrl.split(',');
-    if (parts.length < 2) return null;
-    const mimeMatch = parts[0].match(/:(.*?);/);
-    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
-    const binary = atob(parts[1]);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
+    const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.94);
+    const jpegBase64 = jpegDataUrl.split(',')[1];
+    if (!jpegBase64) return null;
+
+    const jpegBytes = base64ToUint8Array(jpegBase64);
+    const pxW = canvas.width;
+    const pxH = canvas.height;
+    const pdfW = 595; // A4 width in PDF points
+    const pdfH = Math.max(200, Math.round((pxH / pxW) * pdfW));
+
+    const encoder = new TextEncoder();
+    const chunks: Uint8Array[] = [];
+    const offsets: number[] = [];
+    let offset = 0;
+
+    const pushBytes = (bytes: Uint8Array) => {
+      chunks.push(bytes);
+      offset += bytes.length;
+    };
+
+    const pushStr = (str: string) => {
+      pushBytes(encoder.encode(str));
+    };
+
+    // PDF 1.4 Header + binary marker
+    pushBytes(
+      new Uint8Array([
+        0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3,
+        0xcf, 0xd3, 0x0a,
+      ])
+    );
+
+    offsets.push(offset);
+    pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    offsets.push(offset);
+    pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+    offsets.push(offset);
+    pushStr(
+      `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfW} ${pdfH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`
+    );
+
+    offsets.push(offset);
+    pushStr(
+      `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+    );
+    pushBytes(jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+
+    const contentStream = `q ${pdfW} 0 0 ${pdfH} 0 0 cm /Im0 Do Q\n`;
+    const contentBytes = encoder.encode(contentStream);
+    offsets.push(offset);
+    pushStr(`5 0 obj\n<< /Length ${contentBytes.length} >>\nstream\n`);
+    pushBytes(contentBytes);
+    pushStr('endstream\nendobj\n');
+
+    const xrefStart = offset;
+    pushStr(`xref\n0 ${offsets.length + 1}\n`);
+    pushStr('0000000000 65535 f \n');
+    for (const off of offsets) {
+      pushStr(`${String(off).padStart(10, '0')} 00000 n \n`);
     }
-    return new Blob([bytes], { type: mime });
+    pushStr(
+      `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`
+    );
+
+    const totalLen = chunks.reduce((sum, c) => sum + c.length, 0);
+    const out = new Uint8Array(totalLen);
+    let cursor = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, cursor);
+      cursor += chunk.length;
+    }
+    return out;
   } catch {
     return null;
   }
 }
 
-async function saveAndShareOnNativeAndroid(
+function generatePdfBytes(
   receipt: CustomerReceipt,
   statusLabel: string,
-  currency: string,
-  dataUrl: string,
+  currency: string
+): Uint8Array | null {
+  const canvas = renderReceiptCanvas(receipt, statusLabel, currency);
+  if (!canvas) return null;
+  return buildPdfBytesFromCanvas(canvas);
+}
+
+async function saveAndSharePdfOnNativeAndroid(
+  receipt: CustomerReceipt,
+  pdfBytes: Uint8Array,
   onStatus?: (status: ReceiptSaveStatus) => void
 ) {
-  const base64Data = dataUrl.split(',')[1];
-  if (!base64Data) {
-    onStatus?.('error');
-    return;
-  }
-
-  const filename = `receipt-${receipt.orderCode}.png`;
+  const filename = `receipt-${receipt.orderCode}.pdf`;
+  const base64Data = uint8ArrayToBase64(pdfBytes);
   let savedToDocs = false;
 
   try {
@@ -279,7 +372,7 @@ async function saveAndShareOnNativeAndroid(
     savedToDocs = true;
     onStatus?.('saved_documents');
   } catch {
-    // Documents write can fail on Android <= 10 without legacy storage permission; continue to Share sheet
+    // Fallback to Cache + native Share sheet
   }
 
   try {
@@ -304,41 +397,35 @@ async function saveAndShareOnNativeAndroid(
   }
 }
 
-export function downloadReceiptPng(
+export function downloadReceiptPdf(
   receipt: CustomerReceipt,
   statusLabel: string,
   currency: string,
   options?: {
     onStatus?: (status: ReceiptSaveStatus) => void;
   }
-): GeneratedReceiptImage | null {
-  const canvas = renderReceiptCanvas(receipt, statusLabel, currency);
-  if (!canvas) {
+): GeneratedReceiptPdf | null {
+  const pdfBytes = generatePdfBytes(receipt, statusLabel, currency);
+  if (!pdfBytes) {
     options?.onStatus?.('error');
     return null;
   }
 
-  const dataUrl = canvas.toDataURL('image/png');
-  const filename = `receipt-${receipt.orderCode}.png`;
-  const blob = dataUrlToBlob(dataUrl);
-  const blobUrl = blob ? URL.createObjectURL(blob) : null;
+  const filename = `receipt-${receipt.orderCode}.pdf`;
+  const copyBuffer = new Uint8Array(pdfBytes.length);
+  copyBuffer.set(pdfBytes);
+  const blob = new Blob([copyBuffer.buffer], { type: 'application/pdf' });
+  const blobUrl = URL.createObjectURL(blob);
 
   if (Capacitor.isNativePlatform()) {
-    void saveAndShareOnNativeAndroid(
-      receipt,
-      statusLabel,
-      currency,
-      dataUrl,
-      options?.onStatus
-    );
-    return { dataUrl, blobUrl, filename };
+    void saveAndSharePdfOnNativeAndroid(receipt, pdfBytes, options?.onStatus);
+    return { blobUrl, filename };
   }
 
-  const downloadHref = blobUrl || dataUrl;
   try {
     const link = document.createElement('a');
     link.download = filename;
-    link.href = downloadHref;
+    link.href = blobUrl;
     link.rel = 'noopener';
     link.style.display = 'none';
     document.body.appendChild(link);
@@ -351,7 +438,7 @@ export function downloadReceiptPng(
     options?.onStatus?.(isEmbeddedIframe() ? 'iframe' : 'error');
   }
 
-  return { dataUrl, blobUrl, filename };
+  return { blobUrl, filename };
 }
 
 export async function shareReceiptFileOrText(
@@ -360,28 +447,25 @@ export async function shareReceiptFileOrText(
   currency: string
 ): Promise<boolean> {
   const text = formatReceiptText(receipt, statusLabel, currency);
-  const canvas = renderReceiptCanvas(receipt, statusLabel, currency);
+  const pdfBytes = generatePdfBytes(receipt, statusLabel, currency);
 
-  if (Capacitor.isNativePlatform() && canvas) {
-    const base64Data = canvas.toDataURL('image/png').split(',')[1];
-    if (base64Data) {
-      try {
-        const filename = `receipt-${receipt.orderCode}.png`;
-        const cacheFile = await Filesystem.writeFile({
-          path: filename,
-          data: base64Data,
-          directory: Directory.Cache,
-          recursive: true,
-        });
-        await Share.share({
-          title: `${receipt.shopName} · ${receipt.orderCode}`,
-          files: [cacheFile.uri],
-          dialogTitle: filename,
-        });
-        return true;
-      } catch {
-        return false;
-      }
+  if (Capacitor.isNativePlatform() && pdfBytes) {
+    try {
+      const filename = `receipt-${receipt.orderCode}.pdf`;
+      const cacheFile = await Filesystem.writeFile({
+        path: filename,
+        data: uint8ArrayToBase64(pdfBytes),
+        directory: Directory.Cache,
+        recursive: true,
+      });
+      await Share.share({
+        title: `${receipt.shopName} · ${receipt.orderCode}`,
+        files: [cacheFile.uri],
+        dialogTitle: filename,
+      });
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -389,23 +473,23 @@ export async function shareReceiptFileOrText(
     return false;
   }
 
-  if (canvas) {
-    const blob = dataUrlToBlob(canvas.toDataURL('image/png'));
-    if (blob) {
-      const file = new File([blob], `receipt-${receipt.orderCode}.png`, {
-        type: 'image/png',
-      });
-      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({
-            title: `${receipt.shopName} · ${receipt.orderCode}`,
-            text,
-            files: [file],
-          });
-          return true;
-        } catch {
-          return false;
-        }
+  if (pdfBytes) {
+    const copyBuffer = new Uint8Array(pdfBytes.length);
+    copyBuffer.set(pdfBytes);
+    const pdfBlob = new Blob([copyBuffer.buffer], { type: 'application/pdf' });
+    const file = new File([pdfBlob], `receipt-${receipt.orderCode}.pdf`, {
+      type: 'application/pdf',
+    });
+    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({
+          title: `${receipt.shopName} · ${receipt.orderCode}`,
+          text,
+          files: [file],
+        });
+        return true;
+      } catch {
+        return false;
       }
     }
   }
