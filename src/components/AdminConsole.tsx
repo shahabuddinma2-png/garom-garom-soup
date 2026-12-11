@@ -61,7 +61,11 @@ import {
   ShopConfig,
 } from '../types';
 import { isValidImageInput, sanitizeImageRef, uploadAdminPhoto } from '../utils/media';
-import { downloadReceiptPng } from '../utils/receipt';
+import {
+  downloadReceiptPng,
+  GeneratedReceiptImage,
+  ReceiptSaveStatus,
+} from '../utils/receipt';
 import { LiveVendorMap } from './LiveVendorMap';
 import { PrintableReceiptSheet } from './PrintableReceiptSheet';
 import { ResolvedImage } from './ResolvedImage';
@@ -150,7 +154,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const [printingReceipt, setPrintingReceipt] = useState<{
     receipt: CustomerReceipt;
     statusLabel: string;
-    initialPngUrl?: string | null;
+    initialPngAsset?: GeneratedReceiptImage | null;
+    initialSaveStatus?: ReceiptSaveStatus | null;
   } | null>(null);
 
   useEffect(() => {
@@ -413,7 +418,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     const receipt = buildReceiptFromOrder(order);
     const statusLabel = t.orderStatuses[order.status];
     flushSync(() => {
-      setPrintingReceipt({ receipt, statusLabel, initialPngUrl: null });
+      setPrintingReceipt({
+        receipt,
+        statusLabel,
+        initialPngAsset: null,
+        initialSaveStatus: null,
+      });
     });
     try {
       window.print();
@@ -425,8 +435,23 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleDownloadOrderPng = (order: OrderRecord) => {
     const receipt = buildReceiptFromOrder(order);
     const statusLabel = t.orderStatuses[order.status];
-    const pngUrl = downloadReceiptPng(receipt, statusLabel, t.currency);
-    setPrintingReceipt({ receipt, statusLabel, initialPngUrl: pngUrl });
+    let syncStatus: ReceiptSaveStatus | null = null;
+    const pngAsset = downloadReceiptPng(receipt, statusLabel, t.currency, {
+      onStatus: (status) => {
+        syncStatus = status;
+        setPrintingReceipt((prev) =>
+          prev && prev.receipt.orderId === receipt.orderId
+            ? { ...prev, initialSaveStatus: status }
+            : prev
+        );
+      },
+    });
+    setPrintingReceipt({
+      receipt,
+      statusLabel,
+      initialPngAsset: pngAsset,
+      initialSaveStatus: syncStatus,
+    });
   };
 
   const buildMenuPayload = (item: MenuItem) => ({
@@ -2133,7 +2158,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       <PrintableReceiptSheet
         receipt={printingReceipt?.receipt ?? null}
         statusLabel={printingReceipt?.statusLabel ?? ''}
-        initialPngUrl={printingReceipt?.initialPngUrl ?? null}
+        initialPngAsset={printingReceipt?.initialPngAsset ?? null}
+        initialSaveStatus={printingReceipt?.initialSaveStatus ?? null}
         lang={lang}
         t={t}
         onClose={() => setPrintingReceipt(null)}

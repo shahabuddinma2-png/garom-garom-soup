@@ -1,17 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Printer, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Printer, Share2, X } from 'lucide-react';
 import { TranslationSet } from '../i18n/translations';
 import { CustomerReceipt, Lang, SpiceLevel } from '../types';
 import {
   canShareReceipt,
   downloadReceiptPng,
+  formatReceiptText,
+  GeneratedReceiptImage,
+  ReceiptSaveStatus,
   shareReceiptFileOrText,
 } from '../utils/receipt';
 
 interface PrintableReceiptSheetProps {
   receipt: CustomerReceipt | null;
   statusLabel: string;
-  initialPngUrl?: string | null;
+  initialPngAsset?: GeneratedReceiptImage | null;
+  initialSaveStatus?: ReceiptSaveStatus | null;
   lang: Lang;
   t: TranslationSet;
   onClose: () => void;
@@ -20,52 +24,104 @@ interface PrintableReceiptSheetProps {
 export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
   receipt,
   statusLabel,
-  initialPngUrl = null,
+  initialPngAsset = null,
+  initialSaveStatus = null,
   lang,
   t,
   onClose,
 }) => {
-  const [savedPngUrl, setSavedPngUrl] = useState<string | null>(initialPngUrl);
-  const [saveMode, setSaveMode] = useState<'saved_documents' | 'shared' | 'web' | null>(
-    null
-  );
+  const [pngAsset, setPngAsset] = useState<GeneratedReceiptImage | null>(initialPngAsset);
+  const [saveMode, setSaveMode] = useState<ReceiptSaveStatus | null>(initialSaveStatus);
+  const [copiedText, setCopiedText] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
 
   useEffect(() => {
-    setSavedPngUrl(initialPngUrl || null);
-    setSaveMode(null);
-  }, [receipt?.orderCode, initialPngUrl]);
+    setPngAsset(initialPngAsset || null);
+    setSaveMode(initialSaveStatus || null);
+    setCopiedText(false);
+    setShareNote(null);
+  }, [receipt?.orderCode, initialPngAsset, initialSaveStatus]);
+
+  useEffect(() => {
+    const currentBlob = pngAsset?.blobUrl;
+    return () => {
+      if (currentBlob) {
+        URL.revokeObjectURL(currentBlob);
+      }
+    };
+  }, [pngAsset?.blobUrl]);
 
   if (!receipt) return null;
 
   const canShare = canShareReceipt();
+  const previewSrc = pngAsset ? pngAsset.blobUrl || pngAsset.dataUrl : null;
 
   const handlePrintNow = () => {
     try {
       window.print();
     } catch {
-      // Fallback handled by PDF/PNG/Share controls visible right below
+      // Fallback handled by PNG / Open / Share controls
     }
   };
 
   const handleDownloadPng = () => {
-    const url = downloadReceiptPng(receipt, statusLabel, t.currency, {
+    setShareNote(null);
+    const asset = downloadReceiptPng(receipt, statusLabel, t.currency, {
       onStatus: (status) => setSaveMode(status),
     });
-    if (url) setSavedPngUrl(url);
+    if (asset) setPngAsset(asset);
+  };
+
+  const handleShareNow = async () => {
+    setShareNote(null);
+    const ok = await shareReceiptFileOrText(receipt, statusLabel, t.currency);
+    if (!ok) {
+      setShareNote(
+        lang === 'bn'
+          ? 'সরাসরি শেয়ার এই ব্রাউজার ফ্রেমে বন্ধ আছে — "নতুন ট্যাবে খুলুন" চাপুন অথবা নিচের ছবি চেপে ধরে Save করুন।'
+          : lang === 'ur'
+          ? 'اس فریم میں براہ راست شیئر دستیاب نہیں — "نئی ٹیب میں کھولیں" دبائیں یا نیچے تصویر کو دبا کر Save کریں۔'
+          : 'Share is blocked inside this frame — tap "Open Image" or long-press the image below to save.'
+      );
+    }
+  };
+
+  const handleCopyText = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        formatReceiptText(receipt, statusLabel, t.currency)
+      );
+      setCopiedText(true);
+      setTimeout(() => setCopiedText(false), 2000);
+    } catch {
+      // Clipboard fallback silent
+    }
   };
 
   const statusHelperText =
     saveMode === 'saved_documents'
       ? lang === 'bn'
-        ? `ফোনের Documents/GaromGaromSoup ফোল্ডারে সেভ হয়েছে: receipt-${receipt.orderCode}.png`
+        ? `ফোনের Documents/GaromGaromSoup ফোল্ডারে সেভ হয়েছে: ${pngAsset?.filename || ''}`
         : lang === 'ur'
-        ? `فون کے Documents/GaromGaromSoup فولڈر میں محفوظ ہو گئی: receipt-${receipt.orderCode}.png`
-        : `Saved to Documents/GaromGaromSoup/receipt-${receipt.orderCode}.png`
+        ? `فون کے Documents/GaromGaromSoup فولڈر میں محفوظ ہو گئی: ${pngAsset?.filename || ''}`
+        : `Saved to Documents/GaromGaromSoup/${pngAsset?.filename || ''}`
+      : saveMode === 'iframe'
+      ? lang === 'bn'
+        ? 'প্রিভিউ ফ্রেমে অটো-ডাউনলোড ব্লক থাকলে "নতুন ট্যাবে খুলুন" চাপ দিয়ে Chrome থেকে সেভ করুন অথবা ছবিতে চেপে ধরে Save image দিন।'
+        : lang === 'ur'
+        ? 'اگر خود ڈاؤن لوڈ بلاک ہو تو "نئی ٹیب میں کھولیں" دبا کر کروم سے محفوظ کریں یا تصویر کو دبا کر Save image منتخب کریں۔'
+        : 'Preview frames often block automatic file downloads — tap "Open Image" to save from your browser tab, or long-press the image.'
+      : saveMode === 'error'
+      ? lang === 'bn'
+        ? 'সরাসরি ফাইল সেভ করা যায়নি — "নতুন ট্যাবে খুলুন" অথবা নিচের ছবিতে চেপে ধরে Save image দিন।'
+        : lang === 'ur'
+        ? 'براہ راست محفوظ نہیں ہو سکا — "نئی ٹیب میں کھولیں" یا نیچے تصویر کو دبا کر Save image منتخب کریں۔'
+        : 'Direct save was blocked — tap "Open Image" or long-press the image below.'
       : lang === 'bn'
-      ? 'রিসিট PNG ছবি তৈরি হয়েছে! অটো ডাউনলোড না হলে শেয়ার বাটনে চাপ দিন অথবা নিচের ছবির ওপর চেপে ধরে (Long Press) Save / Download image করুন।'
+      ? 'রিসিট PNG তৈরি হয়েছে! অটো সেভ না হলে "নতুন ট্যাবে খুলুন" বাটনে চাপ দিন অথবা নিচের ছবি চেপে ধরে Save image করুন।'
       : lang === 'ur'
-      ? 'رسید کی PNG تصویر تیار ہے! اگر خود محفوظ نہ ہو تو شیئر بٹن دبائیں یا نیچے تصویر کو دبا کر Save / Download image منتخب کریں۔'
-      : 'Receipt PNG ready! If auto-download did not trigger, tap Share or long-press the image below to Save image.';
+      ? 'رسید کی PNG تیار ہے! اگر خود محفوظ نہ ہو تو "نئی ٹیب میں کھولیں" دبائیں یا تصویر کو دبا کر Save image کریں۔'
+      : 'Receipt PNG ready! If it did not auto-download, tap "Open Image" or long-press the image below.';
 
   return (
     <div
@@ -114,7 +170,7 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
             <button
               type="button"
               onClick={() => {
-                void shareReceiptFileOrText(receipt, statusLabel, t.currency);
+                void handleShareNow();
               }}
               className="py-2 px-3 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 text-zinc-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
@@ -126,22 +182,83 @@ export const PrintableReceiptSheet: React.FC<PrintableReceiptSheetProps> = ({
 
         {/* Scrollable Sheet Body */}
         <div className="flex-1 overflow-y-auto print:overflow-visible">
-          {savedPngUrl && (
+          {shareNote && (
+            <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-[11px] font-medium text-amber-950 print:hidden">
+              {shareNote}
+            </div>
+          )}
+
+          {pngAsset && previewSrc && (
             <div className="px-4 py-3 bg-emerald-50 border-b border-emerald-200 space-y-2.5 print:hidden">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-[11px] font-medium text-emerald-900 leading-relaxed">
+                <p className="text-[11px] font-medium text-emerald-950 leading-relaxed">
                   {statusHelperText}
                 </p>
                 <button
                   type="button"
-                  onClick={() => setSavedPngUrl(null)}
+                  onClick={() => setPngAsset(null)}
                   className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 shrink-0 cursor-pointer"
                 >
                   {t.closeModalBtn}
                 </button>
               </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={previewSrc}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 min-w-[130px] py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {lang === 'bn'
+                      ? 'নতুন ট্যাবে খুলুন'
+                      : lang === 'ur'
+                      ? 'نئی ٹیب میں کھولیں'
+                      : 'Open Image'}
+                  </span>
+                </a>
+                <a
+                  href={previewSrc}
+                  download={pngAsset.filename}
+                  className="flex-1 min-w-[130px] py-2 px-3 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100/60 text-emerald-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {lang === 'bn'
+                      ? 'PNG সেভ লিংক'
+                      : lang === 'ur'
+                      ? 'PNG محفوظ کریں'
+                      : 'Save PNG'}
+                  </span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopyText();
+                  }}
+                  className="py-2 px-3 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 text-zinc-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  {copiedText ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {copiedText
+                      ? t.copied
+                      : lang === 'bn'
+                      ? 'কপি রিসিট'
+                      : lang === 'ur'
+                      ? 'رسید کاپی'
+                      : 'Copy Text'}
+                  </span>
+                </button>
+              </div>
+
               <img
-                src={savedPngUrl}
+                src={previewSrc}
                 alt={`${receipt.orderCode} PNG`}
                 className="w-full max-w-xs mx-auto rounded-lg border border-emerald-200 bg-white shadow-sm"
               />

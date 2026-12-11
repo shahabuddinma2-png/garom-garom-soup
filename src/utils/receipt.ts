@@ -3,6 +3,19 @@ import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { CustomerReceipt } from '../types';
 
+export type ReceiptSaveStatus =
+  | 'saved_documents'
+  | 'shared'
+  | 'web'
+  | 'iframe'
+  | 'error';
+
+export interface GeneratedReceiptImage {
+  dataUrl: string;
+  blobUrl: string | null;
+  filename: string;
+}
+
 export function generateReceiptPin(): string {
   if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
     const arr = new Uint32Array(1);
@@ -17,36 +30,47 @@ export function canShareReceipt(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 }
 
+export function isEmbeddedIframe(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 export function formatReceiptText(
   receipt: CustomerReceipt,
   statusLabel: string,
   currency: string
 ): string {
-  const dateText = new Date(receipt.createdAtIso).toLocaleString();
+  const dateText = receipt.createdAtIso
+    ? new Date(receipt.createdAtIso).toLocaleString()
+    : new Date().toLocaleString();
+  const safeItems = Array.isArray(receipt.items) ? receipt.items : [];
   const itemLines =
-    receipt.items.length > 0
-      ? receipt.items
-          .map(
-            (it) =>
-              `- ${it.qty}x ${it.name} (${it.spiceLevel}${
-                it.toppings.length ? `, ${it.toppings.join(', ')}` : ''
-              }) = ${currency} ${it.lineTotalPkr}`
-          )
+    safeItems.length > 0
+      ? safeItems
+          .map((it) => {
+            const toppings = Array.isArray(it.toppings) ? it.toppings : [];
+            return `- ${it.qty}x ${it.name} (${it.spiceLevel || ''}${
+              toppings.length ? `, ${toppings.join(', ')}` : ''
+            }) = ${currency} ${it.lineTotalPkr}`;
+          })
           .join('\n')
       : '-';
 
   return [
-    `=== ${receipt.shopName} ===`,
-    `${receipt.shopLandmark}`,
+    `=== ${receipt.shopName || 'Garom Garom Chicken Soup'} ===`,
+    `${receipt.shopLandmark || ''}`,
     `Order Code: ${receipt.orderCode}`,
-    `Secret Pickup PIN: #${receipt.receiptPin}`,
+    `Secret Pickup PIN: #${receipt.receiptPin || '----'}`,
     `Time: ${dateText}`,
-    `Customer: ${receipt.customerName} (${receipt.customerPhone})`,
+    `Customer: ${receipt.customerName || '-'} (${receipt.customerPhone || '-'})`,
     `Status: ${statusLabel}`,
     `--- Items ---`,
     itemLines,
     `-------------`,
-    `Payment: ${receipt.paymentMethod} (${receipt.paymentReference})`,
+    `Payment: ${receipt.paymentMethod} (${receipt.paymentReference || '-'})`,
     `Total: ${currency} ${receipt.totalPkr}`,
   ].join('\n');
 }
@@ -56,12 +80,13 @@ export function renderReceiptCanvas(
   statusLabel: string,
   currency: string
 ): HTMLCanvasElement | null {
+  const safeItems = Array.isArray(receipt.items) ? receipt.items : [];
   const width = 640;
   const lineHeight = 28;
-  const itemRows = receipt.items.reduce(
-    (sum, item) => sum + 1 + (item.toppings.length ? 1 : 0),
-    0
-  );
+  const itemRows = safeItems.reduce((sum, item) => {
+    const toppings = Array.isArray(item.toppings) ? item.toppings : [];
+    return sum + 1 + (toppings.length ? 1 : 0);
+  }, 0);
   const height = 490 + Math.max(1, itemRows) * lineHeight;
 
   const canvas = document.createElement('canvas');
@@ -89,11 +114,11 @@ export function renderReceiptCanvas(
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = 'bold 24px "DM Sans", "Hind Siliguri", sans-serif';
-  ctx.fillText(receipt.shopName, 36, 78);
+  ctx.fillText(String(receipt.shopName || 'Garom Garom Chicken Soup'), 36, 78);
 
   ctx.fillStyle = '#D6D3D1';
   ctx.font = '13px "DM Sans", "Hind Siliguri", sans-serif';
-  ctx.fillText((receipt.shopLandmark || '').slice(0, 62), 36, 106);
+  ctx.fillText(String(receipt.shopLandmark || '').slice(0, 62), 36, 106);
 
   // Order Code + Secret PIN box
   ctx.fillStyle = '#F3F1EC';
@@ -109,24 +134,27 @@ export function renderReceiptCanvas(
 
   ctx.fillStyle = '#18181B';
   ctx.font = 'bold 28px "JetBrains Mono", monospace';
-  ctx.fillText(receipt.orderCode, 54, 208);
+  ctx.fillText(String(receipt.orderCode || ''), 54, 208);
 
   ctx.fillStyle = '#B45309';
-  ctx.fillText(`#${receipt.receiptPin}`, 340, 208);
+  ctx.fillText(`#${receipt.receiptPin || '----'}`, 340, 208);
 
   // Meta rows
   let y = 262;
   ctx.fillStyle = '#3F3F46';
   ctx.font = '14px "DM Sans", "Hind Siliguri", sans-serif';
-  ctx.fillText(`Time: ${new Date(receipt.createdAtIso).toLocaleString()}`, 36, y);
+  const dateText = receipt.createdAtIso
+    ? new Date(receipt.createdAtIso).toLocaleString()
+    : new Date().toLocaleString();
+  ctx.fillText(`Time: ${dateText}`, 36, y);
   y += 24;
   ctx.fillText(
-    `Customer: ${receipt.customerName} (${receipt.customerPhone})`.slice(0, 62),
+    `Customer: ${receipt.customerName || '-'} (${receipt.customerPhone || '-'})`.slice(0, 62),
     36,
     y
   );
   y += 24;
-  ctx.fillText(`Status: ${statusLabel}`, 36, y);
+  ctx.fillText(`Status: ${statusLabel || ''}`, 36, y);
   y += 22;
 
   // Divider
@@ -143,26 +171,26 @@ export function renderReceiptCanvas(
   ctx.fillText('ORDERED ITEMS', 36, y);
   y += 26;
 
-  if (receipt.items.length === 0) {
+  if (safeItems.length === 0) {
     ctx.fillStyle = '#52525B';
     ctx.font = '14px "DM Sans", "Hind Siliguri", sans-serif';
     ctx.fillText('-', 36, y);
     y += 26;
   } else {
-    for (const item of receipt.items) {
+    for (const item of safeItems) {
+      const toppings = Array.isArray(item.toppings) ? item.toppings : [];
       ctx.fillStyle = '#18181B';
       ctx.font = 'bold 15px "DM Sans", "Hind Siliguri", sans-serif';
-      ctx.fillText(`${item.qty}x ${item.name}`.slice(0, 46), 36, y);
-      const priceText = `${currency} ${item.lineTotalPkr}`;
+      ctx.fillText(`${item.qty}x ${item.name || ''}`.slice(0, 46), 36, y);
+      const priceText = `${currency} ${item.lineTotalPkr ?? 0}`;
       const priceWidth = ctx.measureText(priceText).width;
       ctx.fillText(priceText, width - 36 - priceWidth, y);
       y += 22;
 
       ctx.fillStyle = '#52525B';
       ctx.font = '13px "DM Sans", "Hind Siliguri", sans-serif';
-      const meta = item.toppings.length
-        ? `${item.spiceLevel} · ${item.toppings.join(', ')}`
-        : item.spiceLevel;
+      const spice = String(item.spiceLevel || '');
+      const meta = toppings.length ? `${spice} · ${toppings.join(', ')}` : spice;
       ctx.fillText(meta.slice(0, 68), 48, y);
       y += 24;
     }
@@ -180,7 +208,7 @@ export function renderReceiptCanvas(
   ctx.fillStyle = '#18181B';
   ctx.font = 'bold 20px "DM Sans", "Hind Siliguri", sans-serif';
   ctx.fillText('TOTAL PAID / DUE', 36, y);
-  const totalStr = `${currency} ${receipt.totalPkr}`;
+  const totalStr = `${currency} ${receipt.totalPkr ?? 0}`;
   const totalWidth = ctx.measureText(totalStr).width;
   ctx.fillText(totalStr, width - 36 - totalWidth, y);
   y += 26;
@@ -188,7 +216,10 @@ export function renderReceiptCanvas(
   ctx.fillStyle = '#52525B';
   ctx.font = '13px "DM Sans", "Hind Siliguri", sans-serif';
   ctx.fillText(
-    `Payment: ${receipt.paymentMethod} · Ref: ${receipt.paymentReference}`.slice(0, 64),
+    `Payment: ${receipt.paymentMethod || '-'} · Ref: ${receipt.paymentReference || '-'}`.slice(
+      0,
+      64
+    ),
     36,
     y
   );
@@ -227,12 +258,16 @@ async function saveAndShareOnNativeAndroid(
   statusLabel: string,
   currency: string,
   dataUrl: string,
-  onStatus?: (status: 'saved_documents' | 'shared' | 'web') => void
+  onStatus?: (status: ReceiptSaveStatus) => void
 ) {
   const base64Data = dataUrl.split(',')[1];
-  if (!base64Data) return;
+  if (!base64Data) {
+    onStatus?.('error');
+    return;
+  }
 
   const filename = `receipt-${receipt.orderCode}.png`;
+  let savedToDocs = false;
 
   try {
     await Filesystem.writeFile({
@@ -241,9 +276,10 @@ async function saveAndShareOnNativeAndroid(
       directory: Directory.Documents,
       recursive: true,
     });
+    savedToDocs = true;
     onStatus?.('saved_documents');
   } catch {
-    // Documents write may fail on restricted storage configs; continue to Cache + Share sheet
+    // Documents write can fail on Android <= 10 without legacy storage permission; continue to Share sheet
   }
 
   try {
@@ -259,9 +295,13 @@ async function saveAndShareOnNativeAndroid(
       files: [cacheFile.uri],
       dialogTitle: filename,
     });
-    onStatus?.('shared');
+    if (!savedToDocs) {
+      onStatus?.('shared');
+    }
   } catch {
-    // User cancelled share sheet or device share unavailable; inline PNG preview remains visible
+    if (!savedToDocs) {
+      onStatus?.('error');
+    }
   }
 }
 
@@ -270,14 +310,19 @@ export function downloadReceiptPng(
   statusLabel: string,
   currency: string,
   options?: {
-    onStatus?: (status: 'saved_documents' | 'shared' | 'web') => void;
+    onStatus?: (status: ReceiptSaveStatus) => void;
   }
-): string | null {
+): GeneratedReceiptImage | null {
   const canvas = renderReceiptCanvas(receipt, statusLabel, currency);
-  if (!canvas) return null;
+  if (!canvas) {
+    options?.onStatus?.('error');
+    return null;
+  }
 
   const dataUrl = canvas.toDataURL('image/png');
   const filename = `receipt-${receipt.orderCode}.png`;
+  const blob = dataUrlToBlob(dataUrl);
+  const blobUrl = blob ? URL.createObjectURL(blob) : null;
 
   if (Capacitor.isNativePlatform()) {
     void saveAndShareOnNativeAndroid(
@@ -287,37 +332,27 @@ export function downloadReceiptPng(
       dataUrl,
       options?.onStatus
     );
-    return dataUrl;
+    return { dataUrl, blobUrl, filename };
   }
 
-  // Synchronous Blob conversion keeps user-gesture activation alive on mobile Chrome & Safari
-  const blob = dataUrlToBlob(dataUrl);
-  const href = blob ? URL.createObjectURL(blob) : dataUrl;
-  const isObjectUrl = Boolean(blob);
-
+  const downloadHref = blobUrl || dataUrl;
   try {
     const link = document.createElement('a');
     link.download = filename;
-    link.href = href;
+    link.href = downloadHref;
     link.rel = 'noopener';
     link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
-    options?.onStatus?.('web');
-
     setTimeout(() => {
       link.remove();
-      if (isObjectUrl) {
-        URL.revokeObjectURL(href);
-      }
-    }, 60_000);
+    }, 5_000);
+    options?.onStatus?.(isEmbeddedIframe() ? 'iframe' : 'web');
   } catch {
-    if (isObjectUrl) {
-      URL.revokeObjectURL(href);
-    }
+    options?.onStatus?.(isEmbeddedIframe() ? 'iframe' : 'error');
   }
 
-  return dataUrl;
+  return { dataUrl, blobUrl, filename };
 }
 
 export async function shareReceiptFileOrText(
